@@ -40,7 +40,7 @@ with sync_playwright() as pw:
  ctx=browser.new_context()
  outside=ctx.new_page();outside.goto(base+'/outside.html')
  page=ctx.new_page();page.goto(url)
- expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+ expect(page.locator('.hero')).to_be_visible()
  wait_until(page,'()=>navigator.serviceWorker.controller !== null')
  # Seed fictitious data using the actual app import.
  coll=json.loads((OLD/'data/temporada-2026-2027.json').read_text())
@@ -85,11 +85,14 @@ with sync_playwright() as pw:
  # New release is served at identical origin, with a stale-cache-compatible recovery URL.
  active['root']=ROOT
  page.goto(url+'actualizar.html')
- expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
+ try:
+  expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
+ except Exception:
+  print('RECOVERY DIAGNOSTIC',page.locator('#recovery-status').inner_text(),page.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {waiting:r?.waiting?.state,installing:r?.installing?.state,active:r?.active?.state,controller:navigator.serviceWorker.controller?.state,cache:await caches.keys()}}"""),flush=True);raise
  page.locator('#recovery-apply').click()
  expect(page.locator('#recovery-status')).to_contain_text('Partido pendiente')
  assert page.evaluate("""async()=>!!(await navigator.serviceWorker.getRegistration()).waiting""")
- page.goto(url);expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+ page.goto(url);expect(page.locator('.hero')).to_be_visible()
  assert snapshot(page)==live
  enable(page);page.locator('#nav').get_by_role('button',name='Directo',exact=True).click()
  expect(page.locator('.score-line')).to_contain_text('1 – 0')
@@ -104,7 +107,7 @@ with sync_playwright() as pw:
  closed=snapshot(page);assert not closed['live'] and len(closed['matches'])==2
  # A second scoped client must block activation even without a match.
  other=ctx.new_page();other.goto(url)
- expect(other.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+ expect(other.locator('.hero')).to_be_visible()
  page.goto(url+'actualizar.html');expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
  page.locator('#recovery-apply').click()
  expect(page.locator('#recovery-status')).to_contain_text('Cierra las demás ventanas')
@@ -133,7 +136,10 @@ with sync_playwright() as pw:
   page.get_by_role('button',name='Volver a consulta').click()
   page.once('dialog',lambda d:d.accept())
   page.locator('#update-apply').click()
+  try:
   expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
+ except Exception:
+  print('RECOVERY DIAGNOSTIC',page.locator('#recovery-status').inner_text(),page.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {waiting:r?.waiting?.state,installing:r?.installing?.state,active:r?.active?.state,controller:navigator.serviceWorker.controller?.state,cache:await caches.keys()}}"""),flush=True);raise
   page.locator('#recovery-apply').click()
   expect(page.locator('#app-version')).to_have_text('CP050-TEST',timeout=40000)
   assert snapshot(page)==closed

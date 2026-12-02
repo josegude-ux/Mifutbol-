@@ -175,3 +175,6 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP052 — Simulación de partido nominal en transición
 - WebKit run 46973887083: CP040→CP046 y snapshot exacto PASS; recuperación bloquea live y conserva su snapshot y marcador; cierre de partido ficticio rechazado correctamente por duración nominal insuficiente. Se corrige únicamente el escenario de prueba mediante controles reales Corregir reloj, Descanso, Segunda parte y Finalizar, sin alterar motor ni datos. No publicar.
+
+## CP053 — Comprobación de contenido y diagnóstico de recuperación
+- Run 46974303036 WebKit: la UI histórica sustituye el estado inicial por aviso de actualización pendiente. Se comprueba render real y snapshot en vez de ese mensaje mutable; se añade diagnóstico explícito de estado del SW, cachés y recuperación ante timeout. Sin cambios de aplicación. Chromium anterior: recuperación deshabilitada sin diagnóstico; no se atribuye causa hasta nueva evidencia. No publicar.
