@@ -67,3 +67,7 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP022 — Mantenimiento local y copias íntegras
 - Alta manual con ID estable y control de nombre normalizado; edición de acciones de encuentros personales ya cerrados, motivo obligatorio, recálculo y revisiones anteriores preservadas, bloqueo ante discrepancia oficial. Actas originales no editables. Copia v2 SHA-256 mediante WebCrypto, compatibilidad v1 mediante aceptación explícita; no es firma ni cifrado. 16 comprobaciones nuevas ejecutadas en JS, usando doble de digest; prueba criptográfica real preparada para Node, no ejecutada aún. Interfaz y cache actualizadas; navegador pendiente. Histórico privado intacto.
+
+## CP023 — Importación y fixture PDF de homologación
+- Identidad de partido compara fecha, condición local/visitante y rival además de estadísticas; orden de claves JSON no provoca duplicados falsos. Cuatro comprobaciones de lógica PASS. Revisión por lotes bloquea confirmación al cambiar archivo, captura selección y revisión inicial, omite copia exacta existente y conserva conflictos. Liberación de recursos PDF.js incluso si falla la carga. Cache CP023.
+- Se añade generador de PDF sintético y prueba browser con lectura real PDF.js, confirmación, persistencia, conflicto de revisión y offline. Preparadas, no ejecutadas aún. No hay actas originales ni datos nominales en el repositorio.

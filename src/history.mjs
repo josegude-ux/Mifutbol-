@@ -17,7 +17,8 @@ export function validateBatch(batch){
 }
 
 export function normalizedMatch(m){
-  return JSON.stringify({round:m.round,gf:m.gf,ga:m.ga,duration:m.duration,participation:m.participation.slice().sort((a,b)=>a.playerId.localeCompare(b.playerId)),substitutions:m.substitutions??[],warnings:m.warnings??[]});
+  const sortKeys=v=>Array.isArray(v)?v.map(sortKeys):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sortKeys(v[k])])):v;
+  return JSON.stringify(sortKeys({round:m.round,date:m.date??null,venue:m.venue??null,opponent:m.opponent??null,gf:m.gf,ga:m.ga,duration:m.duration,participation:m.participation.slice().sort((a,b)=>a.playerId.localeCompare(b.playerId)),substitutions:m.substitutions??[],warnings:m.warnings??[]}));
 }
 
 export function planImport(state,batch){

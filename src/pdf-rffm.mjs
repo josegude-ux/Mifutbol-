@@ -132,7 +132,7 @@ export async function pdfPages(file){
  const lib=await import("../vendor/pdfjs/pdf.min.mjs");
  lib.GlobalWorkerOptions.workerSrc=new URL("../vendor/pdfjs/pdf.worker.min.mjs",import.meta.url).href;
  const task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,disableFontFace:false});
- const doc=await task.promise;try{
+ let doc;try{doc=await task.promise;
   if(doc.numPages>80)throw Error("PDF supera 80 páginas");
   const pages=[];
   for(let i=1;i<=doc.numPages;i++){
@@ -148,5 +148,5 @@ export async function pdfPages(file){
    pages.push({items,rules,cards});page.cleanup();
   }
   return pages;
- }finally{await doc.destroy()}
+ }finally{if(doc)await doc.destroy();else await task.destroy()}
 }

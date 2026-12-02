@@ -1,5 +1,6 @@
 import sys, json, threading, functools, http.server, pathlib, os
 from playwright.sync_api import sync_playwright, expect
+from synthetic_pdf import make_acta
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -33,8 +34,18 @@ try:
         expect(page.get_by_text('Rival ficticio',exact=True)).to_be_visible()
         import_batch()
         expect(page.get_by_text('Duplicadas: 1',exact=False)).to_be_visible()
+        # Real PDF.js extraction of an invented six-page acta.
+        pdf=make_acta(base['team'])
+        page.get_by_label('Selecciona actas PDF').set_input_files({'name':'synthetic.pdf','mimeType':'application/pdf','buffer':pdf})
+        page.get_by_role('button',name='Leer PDFs seleccionados').click()
+        expect(page.get_by_text('Listas para revisión: 1',exact=False)).to_be_visible(timeout=30000)
+        page.get_by_label('He revisado los datos de las actas y las incidencias').check()
+        page.get_by_role('button',name='Confirmar nuevas jornadas revisadas').click()
+        expect(page.locator('#status')).to_contain_text('Actas confirmadas')
+        page.get_by_role('button',name='Partidos',exact=True).click()
+        expect(page.get_by_text('Demo rival',exact=True)).to_be_visible()
         # Real transactional revision contention using the actual storage module.
-        result=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const a=await m.openDB(),b=await m.openDB();const old=await m.readState(a);const next={...old,revision:old.revision+1};const p=await Promise.allSettled([m.writeState(a,next,old.revision),m.writeState(b,next,old.revision)]);const after=await m.readState(a);a.close();b.close();return p.filter(x=>x.status==='fulfilled').length===1&&after.matches.length===1&&after.revision===old.revision+1}""")
+        result=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const a=await m.openDB(),b=await m.openDB();const old=await m.readState(a);const next={...old,revision:old.revision+1};const p=await Promise.allSettled([m.writeState(a,next,old.revision),m.writeState(b,next,old.revision)]);const after=await m.readState(a);a.close();b.close();return p.filter(x=>x.status==='fulfilled').length===1&&after.matches.length===2&&after.revision===old.revision+1}""")
         assert result, 'Concurrent write protection'
         page.evaluate("async()=>{await navigator.serviceWorker.ready}")
         page.wait_for_function("navigator.serviceWorker.controller !== null")
@@ -45,6 +56,6 @@ try:
         expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
         ctx.set_offline(False)
         browser.close()
-        print(engine, 'PASS: import, reimport, reload, revision conflict, offline reload')
+        print(engine, 'PASS: JSON, PDF.js fixture, reimport, reload, revision conflict, offline reload')
 finally:
     server.shutdown()

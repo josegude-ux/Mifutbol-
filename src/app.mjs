@@ -101,17 +101,20 @@ function renderPdfImport(){
  });save.disabled=true;
  approval.onchange=()=>{save.disabled=!batch||!approval.checked||processing||!db||!!state.live};
  const read=btn('Leer PDFs seleccionados',async()=>{
-  if(processing||writing)return;processing=true;read.disabled=true;save.disabled=true;batch=null;approval.checked=false;log.replaceChildren();preview.replaceChildren();
+  if(processing||writing)return;processing=true;read.disabled=true;file.disabled=true;save.disabled=true;batch=null;approval.checked=false;log.replaceChildren();preview.replaceChildren();
+  const snapshotRevision=state.revision,selected=[...file.files];
   const profiles=new Map(state.profiles.map(p=>[p.id,p])),matches=new Map(),blocked=new Set();
   try{
-   if(!file.files.length||file.files.length>20)throw Error('Selecciona de 1 a 20 PDFs');
-   for(const f of file.files){
+   if(!selected.length||selected.length>20)throw Error('Selecciona de 1 a 20 PDFs');
+   for(const f of selected){
     try{
      const candidate=parseRffmPages(await pdfPages(f),{team:state.team,season:state.season,profiles:[...profiles.values()],duration:90},minutesForMatch,()=>crypto.randomUUID());
      const m=candidate.matches[0],existing=matches.get(m.round);
      if(blocked.has(m.round)){log.append(el('p','J'+m.round+' omitida: conflicto previo'));continue}
      const old=state.matches.find(x=>x.round===m.round);
      const official=collective.matches.find(x=>x.round===m.round);
+     if(!m.opponent&&official)m.opponent=official.opponent;
+     if(old&&normalizedMatch(old)===normalizedMatch(m)){log.append(el('p','J'+m.round+' copia ya incorporada; omitida'));continue}
      if(old||official&&(official.gf!==m.gf||official.ga!==m.ga)){
       blocked.add(m.round);matches.delete(m.round);log.append(el('p','J'+m.round+' ya existe o presenta conflicto. No se sustituye.'));continue
      }
@@ -127,14 +130,16 @@ function renderPdfImport(){
     table(item,['Dorsal','Jugador','Tit.','Min.','G','TA','TR'],m.participation.map(p=>[p.dorsal,profiles.get(p.playerId).name,p.starter?'Sí':'No',p.minutes??'—',p.goals??'—',p.yellow??'—',p.redRecorded??'—']));
     for(const w of m.warnings)item.append(el('p','Revisar: '+JSON.stringify(w),'notice'));preview.append(item);
    }
+   if(state.revision!==snapshotRevision||!editor)throw Error('El estado ha cambiado durante la lectura; vuelve a seleccionar los PDFs');
    if(matches.size){
     const used=new Set([...matches.values()].flatMap(m=>m.participation.map(p=>p.playerId)));
     batch={schemaVersion:1,team:state.team,season:state.season,profiles:[...profiles.values()].filter(p=>used.has(p.id)),matches:[...matches.values()].sort((a,b)=>a.round-b.round)};
     validateBatch(batch);planImport(state,batch);
     log.append(el('p','Listas para revisión: '+matches.size+'. No se sobrescriben jornadas anteriores.'));
    }else log.append(el('p','No hay jornadas nuevas válidas.'));
-  }catch(e){batch=null;log.append(el('p',e.message,'notice'))}finally{processing=false;read.disabled=false;save.disabled=true}
+  }catch(e){batch=null;log.append(el('p',e.message,'notice'))}finally{processing=false;read.disabled=false;file.disabled=false;save.disabled=true}
  });
+ file.onchange=()=>{batch=null;approval.checked=false;save.disabled=true;log.replaceChildren();preview.replaceChildren()};
  s.append(file,read,log,preview,confirmText,save)
 }
 
