@@ -8,7 +8,7 @@ export function validateBatch(batch){
     if(!Number.isInteger(m.gf)||m.gf<0||!Number.isInteger(m.ga)||m.ga<0)throw Error("Marcador inválido");
     const seen=new Set();
     for(const p of m.participation){
-      if(!profiles.has(p.playerId)||seen.has(p.playerId)||!Number.isInteger(p.dorsal)||p.dorsal<1||typeof p.starter!=="boolean"||typeof p.played!=="boolean"||p.starter&&!p.played)throw Error("Participación inválida");seen.add(p.playerId);
+      if((!profiles.has(p.playerId)&&!(m.source==='Registro personal'&&p.unidentified===true&&p.playerId==='pending-dorsal:'+m.round+':'+p.dorsal))||seen.has(p.playerId)||!Number.isInteger(p.dorsal)||p.dorsal<1||typeof p.starter!=="boolean"||typeof p.played!=="boolean"||p.starter&&!p.played)throw Error("Participación inválida");seen.add(p.playerId);
       for(const k of ["minutes","goals","assists","yellow","redRecorded"])if(p[k]!==null&&(!Number.isInteger(p[k])||p[k]<0))throw Error("Estadística inválida: "+k);
       if(p.minutes!==null&&p.minutes>(m.duration??90))throw Error("Minutos fuera de duración");
     }
