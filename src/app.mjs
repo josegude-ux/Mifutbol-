@@ -65,7 +65,7 @@ function render(){main.replaceChildren();navState();
  else {const controls=el('div',undefined,'filter-row');for(const [key,label] of metricOptions){const b=btn(label,()=>{ui.metric=key;render()});b.setAttribute('aria-pressed',String(ui.metric===key));controls.append(b)}s.append(controls);const search=fieldInput('search',ui.query,'Buscar jugador o dorsal');search.placeholder='Buscar nombre o dorsal';s.append(search);const list=el('div',undefined,'player-list');const sorted=sortPlayers(stats,ui.metric);const max=Math.max(1,...stats.map(x=>metricValue(x,ui.metric)??0));
  const fill=()=>{list.replaceChildren();const q=ui.query.toLocaleLowerCase('es').trim();for(const p of sorted.filter(x=>!q||x.name.toLocaleLowerCase('es').includes(q)||String(x.dorsal??'').includes(q)))list.append(playerRow(p,ui.metric,max));if(!list.childElementCount)list.append(el('p','Sin coincidencias','muted'))};search.oninput=()=>{ui.query=search.value;fill()};fill();s.append(list);if(ui.metric==='minutes'){const legend=el('div',undefined,'heat-legend');for(const [name,band] of [['0–20%','low'],['21–40%','low-mid'],['41–60%','mid'],['61–80%','mid-high'],['81–100%','high']])legend.append(el('span',name,band));s.append(legend,el('p','Porcentaje sobre minutos reglamentarios posibles del intervalo. 90 min nominales si el acta local no aporta duración. Gris = cobertura incompleta; ≥ indica mínimo confirmado. El color mide participación, no rendimiento.','notice'))}}
  }
- else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderProfileAdd();renderBackup();renderPdfImport();const x=section('Importar histórico revisado (JSON local)');x.append(el('p','Alternativa al importador experimental PDF. Ningún archivo sale del dispositivo.'));const file=el('input');file.type='file';file.accept='.json,application/json';file.onchange=async()=>{try{pending=JSON.parse(await file.files[0].text());const plan=planImport(state,pending);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+(plan.conflicts.length+plan.profileConflicts.length);save.disabled=!db||!!(plan.conflicts.length+plan.profileConflicts.length)}catch(e){pending=null;save.disabled=true;summary.textContent=e.message}};const summary=el('p','Selecciona un archivo.');const save=btn('Confirmar importación',async()=>{save.disabled=true;try{if(state.live)throw Error('Finaliza el partido en directo antes de importar');const next=applyImport(state,pending);if(next!==state)await persistNext(next);pending=null;say('Importación confirmada');render()}catch(e){say(e.message)}});save.disabled=true;x.append(file,summary,save);}}
+ else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderProfileAdd();renderBackup();renderPdfImport();renderHistoryImport();}}
 }
 document.querySelector('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b){setView(b.dataset.view)}});
 
@@ -75,6 +75,56 @@ async function persistNext(next){
  if(next.revision!==state.revision+1)throw Error('Revisión local incorrecta');
  writing=true;try{state=await writeState(db,next,state.revision)}finally{writing=false}
 }
+
+const HISTORY_IMPORT_LIMIT=2*1024*1024;
+async function decodeHistoryText(raw){
+ if(typeof raw!=='string'||raw.length>HISTORY_IMPORT_LIMIT)throw Error('Archivo o texto demasiado grande (máximo 2 MB).');
+ const clean=raw.trim().replace(/^\uFEFF/,'');
+ if(!clean.startsWith('MIFUTBOL1:'))return JSON.parse(clean);
+ if(typeof DecompressionStream!=='function')throw Error('Este navegador no admite el código comprimido. Usa JSON o TXT.');
+ const encoded=clean.slice(10).replace(/\s/g,'');
+ const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+ const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ const chunks=[];let total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>HISTORY_IMPORT_LIMIT)throw Error('Contenido descomprimido demasiado grande.');chunks.push(value)}}
+ catch(e){await reader.cancel().catch(()=>{});throw e}finally{reader.releaseLock()}
+ return JSON.parse(await new Blob(chunks).text());
+}
+function renderHistoryImport(){
+ const x=section('Importar histórico revisado (JSON local)');
+ x.append(el('p','Selecciona el archivo histórico JSON o TXT. Si iPhone no permite elegirlo, copia y pega el contenido o código privado. Nada sale del dispositivo.'));
+ const file=fieldInput('file','','Selecciona histórico (JSON o TXT)'); // Deliberately no accept filter: iOS may mislabel downloaded files.
+ const paste=el('textarea');paste.id='history-paste';paste.rows=3;paste.placeholder='Pega aquí el histórico privado';paste.setAttribute('aria-label','Pegar histórico privado');paste.spellcheck=false;paste.autocapitalize='off';paste.autocomplete='off';
+ const summary=el('p','Selecciona un archivo o pega el contenido.');summary.id='history-import-summary';summary.setAttribute('role','status');
+ let ticket=0,staged=null,revision=null;
+ const clear=()=>{ticket++;staged=null;revision=null;pending=null;save.disabled=true;return ticket};
+ const preview=async(getText)=>{
+  const current=clear();summary.textContent='Comprobando histórico…';
+  try{
+   const candidate=await decodeHistoryText(await getText());
+   if(current!==ticket||!x.isConnected||!editor)return;
+   const plan=planImport(state,candidate);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);
+   const conflicts=plan.conflicts.length+plan.profileConflicts.length;
+   summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+conflicts;
+   if(!conflicts&&db&&!state.live){staged=candidate;pending=candidate;revision=state.revision;save.disabled=false}
+   else if(state.live)summary.textContent+=' · Finaliza el partido antes de importar.';
+  }catch(e){if(current===ticket&&x.isConnected){summary.textContent='Archivo o texto no válido: '+e.message;save.disabled=true;pending=null}}
+ };
+ const save=btn('Confirmar importación',async()=>{
+  save.disabled=true;
+  try{
+   if(!editor||writing||!staged||state.live)throw Error('Importación bloqueada. Revisa el histórico y finaliza el partido si está abierto.');
+   if(revision!==state.revision)throw Error('El histórico ha cambiado. Vuelve a revisar la importación.');
+   const next=applyImport(state,staged);mergeCollective(collective.matches,next.matches);
+   if(next!==state)await persistNext(next);clear();paste.value='';say('Importación confirmada');render()
+  }catch(e){clear();summary.textContent=e.message;say(e.message)}
+ });save.disabled=true;
+ file.onchange=()=>{paste.value='';const chosen=file.files?.[0];if(!chosen){clear();summary.textContent='Selecciona un archivo.';return}preview(()=>{if(chosen.size>HISTORY_IMPORT_LIMIT)throw Error('Archivo demasiado grande (máximo 2 MB).');return chosen.text()})};
+ paste.oninput=()=>{file.value='';clear();summary.textContent='Pulsa Revisar texto pegado antes de guardar.'};
+ const review=btn('Revisar texto pegado',()=>{file.value='';preview(()=>paste.value)});
+ x.append(file,el('p','O pega los datos:','muted'),paste,review,summary,save)
+}
+
 function actionButton(label,fn){return btn(label,async()=>{if(writing)return;try{await fn();render()}catch(e){say(e.message)}})}
 async function saveLive(live){await persistNext({...state,live,revision:state.revision+1});say('Guardado local')}
 function selectOf(items){const s=el('select');for(const [v,label] of items){const o=el('option',label);o.value=v;s.append(o)}return s}

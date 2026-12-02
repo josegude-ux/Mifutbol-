@@ -1,4 +1,4 @@
-import sys,json,pathlib,threading,functools,http.server
+import sys,json,pathlib,threading,functools,http.server,gzip,base64
 from playwright.sync_api import sync_playwright,expect
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(ROOT)))
@@ -19,9 +19,40 @@ try:
   batch={'schemaVersion':1,'team':base['team'],'season':base['season'],'profiles':profiles,'matches':matches}
   page.get_by_role('button',name='Más',exact=True).click()
   page.get_by_role('button',name='Habilitar edición local').click()
-  page.locator('input[type=file]').last.set_input_files({'name':'demo.json','mimeType':'application/json','buffer':json.dumps(batch).encode()})
-  page.get_by_role('button',name='Confirmar importación').click()
+  # iOS picker compatibility: no MIME filter, accept mislabeled file; validate content locally.
+  picker=page.get_by_label('Selecciona histórico (JSON o TXT)')
+  assert picker.get_attribute('accept') is None
+  save=page.get_by_role('button',name='Confirmar importación')
+  summary=page.locator('#history-import-summary')
+  paste=page.get_by_label('Pegar histórico privado')
+  picker.set_input_files({'name':'historico.txt','mimeType':'application/octet-stream','buffer':json.dumps(batch).encode()})
+  expect(summary).to_contain_text('Nuevas: 1')
+  expect(save).to_be_enabled()
+  paste.fill('contenido inválido')
+  expect(save).to_be_disabled()
+  page.get_by_role('button',name='Revisar texto pegado').click()
+  expect(summary).to_contain_text('Archivo o texto no válido')
+  expect(save).to_be_disabled()
+  paste.fill(json.dumps(batch))
+  page.get_by_role('button',name='Revisar texto pegado').click()
+  expect(summary).to_contain_text('Nuevas: 1')
+  expect(save).to_be_enabled()
+  code='MIFUTBOL1:'+base64.b64encode(gzip.compress(json.dumps(batch).encode())).decode()
+  paste.fill(code)
+  expect(save).to_be_disabled()
+  page.get_by_role('button',name='Revisar texto pegado').click()
+  expect(summary).to_contain_text('Nuevas: 1')
+  expect(save).to_be_enabled()
+  save.click()
   expect(page.locator('#status')).to_contain_text('Importación confirmada')
+  # Reimport through the unrestricted picker is idempotent.
+  before=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const db=await m.openDB();try{return await m.readState(db)}finally{db.close()}}""")
+  picker.set_input_files({'name':'historico','mimeType':'application/octet-stream','buffer':json.dumps(batch).encode()})
+  expect(summary).to_contain_text('Duplicadas: 1')
+  save.click()
+  expect(page.locator('#status')).to_contain_text('Importación confirmada')
+  assert page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const db=await m.openDB();try{return await m.readState(db)}finally{db.close()}}""")==before
+  print(engine,'PASS CP059: unrestricted picker, plain JSON paste, compressed private code, invalid blocked, duplicate exact snapshot',flush=True)
   def check_layout(label):
    for width in [320,375,428]:
     page.set_viewport_size({'width':width,'height':926})
@@ -38,7 +69,7 @@ try:
    assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-update-cp050");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-import-cp059");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
