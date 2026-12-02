@@ -6,7 +6,7 @@ import {backupEnvelope,prepareRestore} from './backup.mjs';
 import {pdfPages,parseRffmPages} from './pdf-rffm.mjs';
 import {addProfile,reviseClosed,sealBackup,unsealBackup} from './maintenance.mjs';
 import {normalizeName} from './pdf-rffm.mjs';
-import {participationStats,heatBand,participationBand,metricValue,sortPlayers,seasonDorsals,dorsalIssues,displayName,setSeasonDorsals,validateDorsalReview} from './ui-metrics.mjs';
+import {participationStats,heatBand,participationBand,metricValue,sortPlayers,seasonDorsals,dorsalIssues,displayName,setSeasonDorsals,validateDorsalReview,dorsalCandidates} from './ui-metrics.mjs';
 const main=document.querySelector('#main'), status=document.querySelector('#status');
 const collective=await fetch('./data/temporada-2026-2027.json').then(r=>{if(!r.ok)throw Error('No se pudo leer temporada');return r.json()});
 let state={team:collective.team,season:collective.season,profiles:[],matches:[],revision:0}, db, view='inicio', editor=false, pending=null;
@@ -205,7 +205,7 @@ function actionButton(label,fn){return btn(label,async()=>{if(writing)return;try
 async function saveLive(live){await persistNext({...state,live,revision:state.revision+1});say('Guardado local')}
 function selectOf(items){const s=el('select');for(const [v,label] of items){const o=el('option',label);o.value=v;s.append(o)}return s}
 function fieldInput(type,value,label){const x=el('input');x.type=type;x.value=value;x.setAttribute('aria-label',label);return x}
-const nameOf=id=>displayName(state.profiles.find(p=>p.id===id)?.name??'Pendiente');
+const nameOf=id=>displayName(state.profiles.find(p=>p.id===id)?.name??(id?.startsWith('pending-dorsal:')?'Dorsal '+id.split(':').at(-1):'Pendiente'));
 async function downloadBackup(){const data=await sealBackup(backupEnvelope(state,new Date().toISOString()));const b=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(b),a=el('a');a.href=url;a.download='mi-futbol-copia-privada.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function renderBackup(){
  const s=section('Copia privada completa');s.append(el('p','Contiene información nominal y partido en curso. Guarda únicamente en una ubicación privada.'),btn('Exportar copia',async()=>{try{await downloadBackup();say('Copia con SHA-256 preparada')}catch(e){say(e.message)}}));
@@ -221,10 +221,39 @@ function renderLive(){
  if(!state.live){
   const round=fieldInput('number',String(Math.max(0,...mergeCollective(collective.matches,state.matches).map(m=>m.round))+1),'Jornada'), date=fieldInput('date',new Date().toISOString().slice(0,10),'Fecha'), opponent=fieldInput('text','','Rival'), venue=selectOf([['home','Local'],['away','Visitante']]), duration=fieldInput('number','45','Minutos por parte');
   s.append(el('p','Jornada, fecha, rival, local/visitante y minutos por parte'),round,date,opponent,venue,duration,el('h3','Convocatoria y titulares'));
-  const assignments=seasonDorsals(state);
-  const ordered=[...state.profiles].sort((a,b)=>(assignments.get(a.id).dorsal??Infinity)-(assignments.get(b.id).dorsal??Infinity)||a.name.localeCompare(b.name,'es'));
-  const controls=ordered.map(p=>{const info=assignments.get(p.id),line=el('div',undefined,'row'),shirt=fieldInput('number',info.dorsal??'','Dorsal de '+p.name),role=selectOf([['no','No convocado'],['starter','Titular'],['bench','Suplente']]);shirt.min='1';shirt.readOnly=info.status==='fixed';const label=el('span',displayName(p.name));if(info.status==='conflict')label.append(el('small',' · Revisar '+info.observed.join('/'),'notice'));line.append(label,shirt,role);s.append(line);return {p,shirt,role,info}});
-  s.append(actionButton('Preparar encuentro',async()=>{const roster=controls.filter(c=>c.role.value!=='no').map(c=>{const n=Number(c.shirt.value);if(c.info.status==='fixed'&&n!==c.info.dorsal)throw Error('Dorsal fijo incorrecto');if([...assignments].some(([id,a])=>id!==c.p.id&&a.dorsal===n))throw Error('Dorsal reservado a otro jugador');return {playerId:c.p.id,dorsal:n,starter:c.role.value==='starter'}});await saveLive(createLive({round:Number(round.value),date:date.value,opponent:opponent.value,venue:venue.value,partMinutes:Number(duration.value),roster},state.profiles,mergeCollective(collective.matches,state.matches).map(m=>m.round)))}));return
+  const suggestions=dorsalCandidates(state),fixed=validateDorsalReview(state),projected=seasonDorsals(state);
+  const numbers=new Set([...suggestions.keys(),...Array.from({length:25},(_,i)=>i+1),...Array.from(projected.values()).flatMap(p=>p.observed)]);
+  const roles=new Map(),chosen=new Map(),grid=el('div',undefined,'quick-shirts'),summary=el('p'),mode=selectOf([['starter','Titulares'],['bench','Suplentes']]);mode.setAttribute('aria-label','Seleccionar como');
+  const extra=fieldInput('number','','Nuevo dorsal');extra.min='1';
+  const refresh=()=>{
+   grid.replaceChildren();
+   summary.textContent='Titulares '+[...roles.values()].filter(x=>x==='starter').length+'/11 · Suplentes '+[...roles.values()].filter(x=>x==='bench').length+' · No convocados '+(numbers.size-roles.size);
+   for(const n of [...numbers].sort((a,b)=>a-b)){
+    const info=suggestions.get(n),fixedId=[...fixed].find(([,v])=>v===n)?.[0],habitual=info?.suggested??[...projected].find(([,p])=>p.dorsal===n)?.[0]??'';
+    const current=chosen.has(n)?chosen.get(n):habitual;
+    const item=el('div',undefined,'quick-shirt '+(roles.get(n)??'no')+(n===12?' featured-row':''));
+    const button=btn(String(n),()=>{if(roles.get(n)===mode.value){roles.delete(n)}else{if(mode.value==='starter'&&[...roles.values()].filter(x=>x==='starter').length>=11){say('Máximo once titulares');return}roles.set(n,mode.value)}refresh()});
+    button.setAttribute('aria-label','Seleccionar dorsal '+n);button.setAttribute('aria-pressed',String(roles.has(n)));
+    const ranked=info?.options??[],ids=new Set(ranked.map(p=>p.playerId));
+    const options=[['','Sin identificar'],...ranked.map(p=>[p.playerId,displayName(p.name)+' · '+p.count+' actas'+(p.confirmed?' · confirmado':'')]),...state.profiles.filter(p=>!ids.has(p.id)).sort((a,b)=>a.name.localeCompare(b.name,'es')).map(p=>[p.id,displayName(p.name)])];
+    const select=selectOf(options);select.setAttribute('aria-label','Jugador dorsal '+n);select.value=current;
+    select.onchange=()=>{chosen.set(n,select.value)};
+    if(fixedId){select.value=fixedId;select.disabled=true}
+    item.append(button,select);grid.append(item)
+   }
+  };
+  s.append(summary,mode,grid,extra,btn('Añadir dorsal',()=>{const n=Number(extra.value);if(!Number.isSafeInteger(n)||n<1||n>999){say('Dorsal inválido');return}numbers.add(n);extra.value='';refresh()}));refresh();
+  s.append(actionButton('Preparar encuentro',async()=>{
+   const r=Number(round.value),used=new Set();
+   const roster=[...roles].map(([n,role])=>{
+    const fixedId=[...fixed].find(([,v])=>v===n)?.[0],candidate=fixedId??(chosen.has(n)?chosen.get(n):suggestions.get(n)?.suggested??[...projected].find(([,p])=>p.dorsal===n)?.[0]??'');
+    if(candidate&&fixed.has(candidate)&&fixed.get(candidate)!==n)throw Error('Jugador con otro dorsal confirmado');
+    const playerId=candidate||'pending-dorsal:'+r+':'+n;
+    if(used.has(playerId))throw Error('Jugador seleccionado con dos dorsales; revisa los nombres');
+    used.add(playerId);return {playerId,dorsal:n,starter:role==='starter',...(candidate?{}:{unidentified:true})}
+   });
+   await saveLive(createLive({round:r,date:date.value,opponent:opponent.value,venue:venue.value,partMinutes:Number(duration.value),roster},state.profiles,mergeCollective(collective.matches,state.matches).map(m=>m.round)))
+  }));return
  }
  const l=state.live,p=projectLive(l),clock=el('h2','', 'clock');clock.id='live-clock';const update=()=>{try{const t=liveClock(state.live.clock,Date.now());clock.textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}catch(e){clock.textContent='Reloj pendiente de corregir'}};update();
  const board=el('div',undefined,'scoreboard');board.append(el('div','J'+l.round+' · '+(l.venue==='home'?'Local':'Visitante'),'eyebrow'));const score=el('div',undefined,'score-line');score.append(el('span','TORREJÓN'),el('strong',p.gf+' – '+p.ga),el('span',l.opponent));board.append(score,el('div',(phaseLabel[l.clock.phase]??l.clock.phase)+' · '+(l.clock.running?'En juego':'Detenido'),'clock-phase'),clock);s.append(board);
