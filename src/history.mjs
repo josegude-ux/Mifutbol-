@@ -21,21 +21,38 @@ export function normalizedMatch(m){
   return JSON.stringify(sortKeys({round:m.round,date:m.date??null,venue:m.venue??null,opponent:m.opponent??null,gf:m.gf,ga:m.ga,duration:m.duration,participation:m.participation.slice().sort((a,b)=>a.playerId.localeCompare(b.playerId)),substitutions:m.substitutions??[],warnings:m.warnings??[]}));
 }
 
+// CP070: only a reviewed official acta of the same encounter can resolve a personal record.
+// Preserve the original acta and personal record independently; never merge by name guesses.
+export function reconcilePersonal(old,official){
+ if(old.source!=='Registro personal'||!old.liveRecord||!/^RFFM\b/i.test(official.source??''))return null;
+ if(old.round!==official.round||!old.date||old.date!==official.date||old.venue!==official.venue||old.gf!==official.gf||old.ga!==official.ga||old.duration!==official.duration)return null;
+ const norm=s=>String(s??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(!norm(old.opponent)||norm(old.opponent)!==norm(official.opponent))return null;
+ const prior=new Map(old.participation.map(p=>[p.dorsal,p])),actual=new Map(official.participation.map(p=>[p.dorsal,p]));
+ if(prior.size!==old.participation.length||actual.size!==official.participation.length||prior.size!==actual.size||[...prior.keys()].some(n=>!actual.has(n)))return null;
+ const differences=[];
+ for(const p of official.participation){
+  const before=prior.get(p.dorsal);
+  for(const field of ['playerId','starter','played','minutes','goals','yellow','redRecorded'])if(before[field]!==p[field])differences.push({dorsal:p.dorsal,field,before:before[field],official:p[field]});
+ }
+ return {...official,participation:official.participation.map(p=>({...p,assists:prior.get(p.dorsal).assists??p.assists})),reconciliation:{official:structuredClone(official),personal:structuredClone(old),differences}};
+}
+
 export function planImport(state,batch){
   validateBatch(batch);
   if(state.season!==batch.season||state.team!==batch.team)throw Error("Equipo o temporada incorrectos");
   const existing=new Map(state.matches.map(m=>[m.round,m])), oldProfiles=new Map(state.profiles.map(p=>[p.id,p]));
-  const plan={newMatches:[],duplicates:[],conflicts:[],newProfiles:[],profileConflicts:[]};
+  const plan={newMatches:[],duplicates:[],conflicts:[],newProfiles:[],profileConflicts:[],reconciliations:[]};
   for(const p of batch.profiles){const old=oldProfiles.get(p.id);if(!old)plan.newProfiles.push(p);else if(old.name!==p.name)plan.profileConflicts.push(p.id);}
-  for(const m of batch.matches){const old=existing.get(m.round);if(!old)plan.newMatches.push(m);else if(normalizedMatch(old)===normalizedMatch(m))plan.duplicates.push(m.round);else plan.conflicts.push(m.round);}
+  for(const m of batch.matches){const old=existing.get(m.round);if(!old)plan.newMatches.push(m);else if(normalizedMatch(old.reconciliation?.official??old)===normalizedMatch(m))plan.duplicates.push(m.round);else {const resolved=reconcilePersonal(old,m);if(resolved)plan.reconciliations.push(resolved);else plan.conflicts.push(m.round);}}
   return plan;
 }
 
 export function applyImport(state,batch){
   const plan=planImport(state,batch);
   if(plan.conflicts.length||plan.profileConflicts.length)throw Error("Conflictos pendientes de revisión; no se ha guardado nada");
-  if(!plan.newMatches.length&&!plan.newProfiles.length)return state;
-  return {...state,revision:state.revision+1,profiles:[...state.profiles,...plan.newProfiles],matches:[...state.matches,...plan.newMatches].sort((a,b)=>a.round-b.round)};
+  if(!plan.newMatches.length&&!plan.newProfiles.length&&!plan.reconciliations.length)return state;
+  return {...state,revision:state.revision+1,profiles:[...state.profiles,...plan.newProfiles],matches:[...state.matches.map(m=>plan.reconciliations.find(x=>x.round===m.round)??m),...plan.newMatches].sort((a,b)=>a.round-b.round)};
 }
 
 export function summarizePlayers(state){
