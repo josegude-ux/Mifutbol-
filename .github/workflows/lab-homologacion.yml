@@ -30,6 +30,7 @@ jobs:
     if: github.ref == 'refs/heads/lab/fase1-20261202'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    container: mcr.microsoft.com/playwright/python:v1.56.0-noble
     strategy:
       fail-fast: false
       matrix:
@@ -38,9 +39,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - run: python -m pip install playwright==1.56.0 reportlab==4.2.5
-      - run: python -m playwright install --with-deps ${{ matrix.engine }}
       - run: python tests/browser-smoke.py ${{ matrix.engine }}
+      - name: UX mobile
+        if: always()
+        run: python tests/browser-ux.py ${{ matrix.engine }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ux-${{ matrix.engine }}
+          path: ux-screens/
+          if-no-files-found: warn
+          retention-days: 7

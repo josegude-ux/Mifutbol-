@@ -1,0 +1,72 @@
+import sys,json,pathlib,threading,functools,http.server
+from playwright.sync_api import sync_playwright,expect
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(ROOT)))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+try:
+ with sync_playwright() as pw:
+  engine=sys.argv[1]
+  browser=getattr(pw,engine).launch()
+  ctx=browser.new_context(viewport={'width':428,'height':926},device_scale_factor=3,is_mobile=True,has_touch=True)
+  page=ctx.new_page()
+  errors=[]
+  page.on('pageerror',lambda e: errors.append(str(e)))
+  page.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
+  expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+  base=json.loads((ROOT/'data/temporada-2026-2027.json').read_text())
+  profiles=[{'id':f'demo-{i}','name':f'Jugador ficticio {i}'} for i in range(1,14)]
+  matches=[{'round':13,'date':'2026-12-05','opponent':'Rival ficticio','venue':'home','gf':1,'ga':0,'duration':90,'participation':[{'playerId':p['id'],'dorsal':i,'starter':i<=11,'played':i<=11 or i==12,'minutes':(90 if i<=10 else 60 if i==11 else 30 if i==12 else 0),'goals':0,'assists':None,'yellow':0,'redRecorded':0} for i,p in enumerate(profiles,1)]}]
+  batch={'schemaVersion':1,'team':base['team'],'season':base['season'],'profiles':profiles,'matches':matches}
+  page.get_by_role('button',name='Más',exact=True).click()
+  page.get_by_role('button',name='Habilitar edición local').click()
+  page.locator('input[type=file]').last.set_input_files({'name':'demo.json','mimeType':'application/json','buffer':json.dumps(batch).encode()})
+  page.get_by_role('button',name='Confirmar importación').click()
+  expect(page.locator('#status')).to_contain_text('Importación confirmada')
+  def check_layout(label):
+   for width in [320,375,428]:
+    page.set_viewport_size({'width':width,'height':926})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),label+str(width)
+    assert page.locator('#nav').evaluate('(n)=>Math.abs(n.getBoundingClientRect().bottom-innerHeight)<2'),label
+   page.set_viewport_size({'width':428,'height':926})
+  out=ROOT/'ux-screens';out.mkdir(exist_ok=True)
+  for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
+   page.get_by_role('button',name=view,exact=True).click()
+   check_layout(view)
+   if view=='Estadísticas':
+    page.get_by_role('button',name='Intervalo').click()
+    page.get_by_label('Desde jornada').fill('13')
+    page.get_by_label('Hasta jornada').fill('13')
+    page.get_by_role('button',name='Aplicar').click()
+    expect(page.locator('.player-row .participation-bar.high').first).to_be_visible()
+    expect(page.locator('.player-row .participation-bar.low').first).to_be_visible()
+    expect(page.locator('.featured-row')).to_contain_text('Jugador ficticio 12')
+   page.screenshot(path=str(out/(engine+'-'+view+'.png')),full_page=True)
+  page.locator('.featured-row').click()
+  expect(page.get_by_text('Evolución por jornadas')).to_be_visible()
+  check_layout('Ficha')
+  page.screenshot(path=str(out/(engine+'-ficha.png')),full_page=True)
+  page.get_by_role('button',name='Directo',exact=True).click()
+  page.get_by_label('Rival',exact=True).fill('Rival prueba directo')
+  for i in range(1,14):
+   page.get_by_label('Dorsal de Jugador ficticio '+str(i),exact=True).fill(str(i))
+  for i,s in enumerate(page.locator('select').all()[1:],1): s.select_option('starter' if i<=11 else 'bench')
+  page.get_by_role('button',name='Preparar encuentro').click()
+  page.get_by_role('button',name='Iniciar',exact=True).click()
+  expect(page.locator('#live-clock')).to_be_visible()
+  page.get_by_role('button',name='GOL',exact=True).click()
+  expect(page.locator('.score-line')).to_contain_text('1 – 0')
+  page.screenshot(path=str(out/(engine+'-directo.png')),full_page=True)
+  page.once('dialog',lambda dialog:dialog.accept())
+  page.get_by_role('button',name='Deshacer última acción').click()
+  expect(page.locator('.score-line')).to_contain_text('0 – 0')
+  check_layout('Directo')
+  page.reload()
+  page.get_by_role('button',name='Más',exact=True).click()
+  page.get_by_role('button',name='Habilitar edición local').click()
+  page.get_by_role('button',name='Directo',exact=True).click()
+  expect(page.locator('#live-clock')).to_be_visible()
+  assert not errors,errors
+  print(engine,'PASS UX: 6 vistas, 320/375/428px, intervalo, colores, ficha, gol/anulación, persistencia',flush=True)
+  browser.close()
+finally:
+ server.shutdown();server.server_close()
