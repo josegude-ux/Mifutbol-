@@ -31,7 +31,7 @@ try:
         profile={'id':'synthetic-browser','name':'Jugador de prueba ficticio'}
         batch={'schemaVersion':1,'team':base['team'],'season':base['season'],'profiles':[profile],'matches':[{'round':13,'date':'2026-12-05','opponent':'Rival ficticio','venue':'home','gf':1,'ga':0,'duration':90,'participation':[{'playerId':profile['id'],'dorsal':1,'starter':True,'played':True,'minutes':90,'goals':1,'assists':None,'yellow':0,'redRecorded':0}]}]}
         def import_batch():
-            page.get_by_role('button',name='Más',exact=True).click()
+            page.locator('#nav').get_by_role('button',name='Más',exact=True).click()
             page.get_by_role('button',name='Habilitar edición local').click()
             page.locator('input[type=file]').last.set_input_files({'name':'synthetic.json','mimeType':'application/json','buffer':json.dumps(batch).encode()})
         import_batch()
@@ -39,9 +39,9 @@ try:
         page.get_by_role('button',name='Confirmar importación').click()
         expect(page.locator('#status')).to_contain_text('Importación confirmada')
         page.reload()
-        page.get_by_role('button',name='Plantilla',exact=True).click()
+        page.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
         expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
-        page.get_by_role('button',name='Partidos',exact=True).click()
+        page.locator('#nav').get_by_role('button',name='Partidos',exact=True).click()
         expect(page.get_by_text('Rival ficticio',exact=True)).to_be_visible()
         import_batch()
         expect(page.get_by_text('Duplicadas: 1',exact=False)).to_be_visible()
@@ -62,7 +62,7 @@ try:
         page.reload()
         expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
         assert page.evaluate("navigator.serviceWorker.controller !== null")
-        page.get_by_role('button',name='Plantilla',exact=True).click()
+        page.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
         expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
         print(engine, 'PASS: reload with origin unavailable',flush=True)
         server=start_server(port)
@@ -72,7 +72,7 @@ try:
         try:
             page.reload()
             expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
-            page.get_by_role('button',name='Plantilla',exact=True).click()
+            page.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
             expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
             print(engine, 'PASS: Playwright offline emulation',flush=True)
         except Exception as error:
@@ -83,7 +83,7 @@ try:
             page.goto(url)
             expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
         # Real PDF.js extraction of an invented six-page acta.
-        page.get_by_role('button',name='Más',exact=True).click()
+        page.locator('#nav').get_by_role('button',name='Más',exact=True).click()
         page.get_by_role('button',name='Habilitar edición local').click()
         pdf=make_acta(base['team'])
         print('BROWSER FEATURES:',page.evaluate("()=>({iterator:typeof Iterator, mapInsert:typeof Map.prototype.getOrInsertComputed, promiseResolvers:typeof Promise.withResolvers, typedHex:typeof Uint8Array.prototype.toHex, transfer:typeof ArrayBuffer.prototype.transferToFixedLength, ua:navigator.userAgent})"),flush=True)
@@ -102,7 +102,7 @@ try:
         page.get_by_label('He revisado los datos de las actas y las incidencias').check()
         page.get_by_role('button',name='Confirmar nuevas jornadas revisadas').click()
         expect(page.locator('#status')).to_contain_text('Actas confirmadas')
-        page.get_by_role('button',name='Partidos',exact=True).click()
+        page.locator('#nav').get_by_role('button',name='Partidos',exact=True).click()
         expect(page.get_by_text('Demo rival',exact=True)).to_be_visible()
         print(engine, 'PASS: PDF.js fixture',flush=True)
         browser.close()
