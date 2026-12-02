@@ -30,3 +30,22 @@ button{box-shadow:inset 0 1px 0 #ffffff10,0 2px 4px #0003}nav{background:linear-
 .sun section,.sun .lineup-details{background:#fafafa;box-shadow:none;border-color:#bbb}.sun .stadium-banner{background:#fff1df}.sun .stadium-banner::after{opacity:.6}.sun .stadium-banner h2{text-shadow:none}.sun .stadium-banner .muted{color:#484848}.sun .metric,.sun .hero .metric{background:#ededed;box-shadow:none}.sun .metric strong{color:#963600;text-shadow:none}.sun .metric span{color:#484848}.sun .player-row{background:#ededed}.sun .scoreboard{background:#fff3e7}.sun .score-line strong{background:#fff;color:#161616}.sun .clock{color:#963600;text-shadow:none}.sun nav{background:#fff}.sun nav button[aria-current=page]{background:#ffe5cb}.sun .primary,.sun button[aria-pressed=true]{color:#17100a}.sun .kit-number{color:#fff}
 @media(max-width:360px){.stadium-banner{padding-right:59px;min-height:100px}.stadium-banner h2{font-size:18px}.stadium-banner::after{width:53px;height:53px}.clock{font-size:50px}.pitch-view{gap:4px 2px;padding:10px 4px}.pitch-name{font-size:9px}.lineup-link{font-size:10px;padding:4px}.score-line strong{font-size:32px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* CP046 — photographic texture from original generated artwork; no external image requests.
+   Preserve CP044 geometry, semantic heat colors and high-contrast mode. */
+body:not(.sun) .stadium-banner{background-image:linear-gradient(90deg,rgba(8,9,13,.89) 0%,rgba(8,9,13,.54) 49%,rgba(8,9,13,.08) 100%),linear-gradient(0deg,#080a1088,transparent 58%),url('../assets/stadium.webp');background-position:center,center,center 61%;background-size:cover;box-shadow:inset 0 0 0 1px #ffae552b}
+body:not(.sun) .stadium-banner::after{width:45px;height:45px;right:9px;bottom:5px;opacity:.92;filter:drop-shadow(0 3px 6px #000b)}
+body:not(.sun) .stadium-banner .club-type{background:linear-gradient(115deg,#ab1229 0 61%,#e7e9ed 61% 68%,#183f80 68%);border-color:#f5d6c3}
+body:not(.sun) .hero{border-color:#9c6545;box-shadow:inset 0 1px #ffbd7d35,inset 0 -2px #f8843a48,0 5px 16px #0008}
+body:not(.sun) .match-day,body:not(.sun) .spotlight{border-color:#98613d;box-shadow:inset 0 1px #ffb67738,inset 0 -2px #ff862b50,0 3px 14px #0007}
+body:not(.sun) .hero .metric,body:not(.sun) .metric{background:linear-gradient(140deg,#323238,#212226 46%,#17181d 100%);box-shadow:inset 0 1px 0 #fff2,0 3px 5px #0005}
+.dorsal.kit-dorsal{background-image:url('../assets/jersey.webp');background-size:contain;background-position:center;background-repeat:no-repeat;filter:drop-shadow(0 2px 3px #0008)}
+.dorsal.kit-dorsal .kit-number{color:#fff;text-shadow:0 1px 2px #000,1px 0 #14151a,-1px 0 #14151a,0 -1px #14151a;font-weight:900}
+.dorsal.kit-dorsal.featured{filter:drop-shadow(0 0 5px #ff8d3588)}
+.identity .kit-dorsal{filter:drop-shadow(0 3px 5px #0008)}
+body:not(.sun) .scoreboard{background-image:linear-gradient(180deg,#0b0c13b0,#101116f0 79%),url('../assets/stadium.webp');background-position:center,center 53%;background-size:cover}
+body:not(.sun) .score-line strong{border-color:#745236;box-shadow:inset 0 1px 0 #ffce8b26,0 3px 10px #0008}
+body:not(.sun) .clock{color:#ffb56a;text-shadow:0 0 10px #f67a3550,0 2px 0 #000}
+body:not(.sun) .player-row{background:linear-gradient(130deg,#2c2d33,#1a1b20 76%);border-color:#45434a}
+body:not(.sun) .featured-row{border-color:#f6a05d}
+@media(max-width:360px){body:not(.sun) .stadium-banner::after{width:39px;height:39px;right:5px}}

@@ -32,12 +32,20 @@ try:
   # Actual local SVG resources, not remotely hosted and not screenshots of mockups.
   for asset in ['stadium','jersey','pitch','ball']:
    assert page.evaluate('async a=>{const r=await fetch("./assets/"+a+".svg");return r.ok&&(await r.text()).includes("<svg")}',asset),asset
+  # Generated WebP images are decoded by the real browser and constrained by a byte budget.
+  for asset,size in [('stadium',[420,210]),('jersey',[148,160])]:
+   info=page.evaluate("""async a=>{const url='./assets/'+a+'.webp',r=await fetch(url),b=await r.arrayBuffer(),i=new Image();i.src=url;await i.decode();return {ok:r.ok,mime:r.headers.get('content-type'),size:b.byteLength,width:i.naturalWidth,height:i.naturalHeight}}""",asset)
+   assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-3d-cp044");return (await c.keys()).length===20 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===4}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-photo-cp046");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
+   if view=='Inicio':
+    assert 'stadium.webp' in page.locator('.stadium-banner').evaluate('e=>getComputedStyle(e).backgroundImage')
+    assert 'jersey.webp' in page.locator('.spotlight .kit-dorsal').evaluate('e=>getComputedStyle(e).backgroundImage')
+    page.screenshot(path=str(out/(engine+'-Inicio-viewport.png')))
    if view=='Partidos':
     page.get_by_role('button',name='Alineación J13',exact=True).click()
     expect(page.locator('.pitch-player')).to_have_count(11)
@@ -63,6 +71,7 @@ try:
   page.locator('.featured-row').click()
   expect(page.get_by_text('Evolución por jornadas')).to_be_visible()
   check_layout('Ficha')
+  assert 'jersey.webp' in page.locator('.identity .kit-dorsal').evaluate('e=>getComputedStyle(e).backgroundImage')
   page.screenshot(path=str(out/(engine+'-ficha.png')),full_page=True)
   page.get_by_role('button',name='Directo',exact=True).click()
   page.get_by_label('Rival',exact=True).fill('Rival prueba directo')
@@ -72,6 +81,7 @@ try:
   page.get_by_role('button',name='Preparar encuentro').click()
   page.get_by_role('button',name='Iniciar',exact=True).click()
   expect(page.locator('#live-clock')).to_be_visible()
+  assert 'stadium.webp' in page.locator('.scoreboard').evaluate('e=>getComputedStyle(e).backgroundImage')
   page.get_by_role('button',name='GOL',exact=True).click()
   expect(page.locator('.score-line')).to_contain_text('1 – 0')
   page.screenshot(path=str(out/(engine+'-directo.png')),full_page=True)
@@ -95,8 +105,12 @@ try:
   page.get_by_role('button',name='Cambiar contraste').click()
   check_layout('Más')
   page.screenshot(path=str(out/(engine+'-mas.png')),full_page=True)
+  # Real origin shutdown independently of browser offline emulation.
+  server.shutdown();server.server_close()
+  for asset in ['stadium','jersey']:
+   assert page.evaluate("""async a=>{const r=await fetch('./assets/'+a+'.webp');return r.ok&&(await r.arrayBuffer()).byteLength>0}""",asset),asset
   assert not errors,errors
-  print(engine,'PASS UX 3D: vistas, alineaciones, 320/375/428px, contraste, 20 recursos cache, intervalo, colores, ficha, gol/anulación, persistencia',flush=True)
+  print(engine,'PASS UX PHOTO: vistas, alineaciones, 320/375/428px, contraste, 22 recursos cache, WebP decodificados y origen apagado, intervalo, colores, ficha, gol/anulación, persistencia',flush=True)
   browser.close()
 finally:
  server.shutdown();server.server_close()
