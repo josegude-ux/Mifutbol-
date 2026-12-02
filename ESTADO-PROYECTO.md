@@ -45,3 +45,8 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 - Pantalla de preparación con convocatoria y dorsal por partido, directo con marcador, reloj, anotaciones, sustituciones agrupadas, revisión de acciones y cierre a histórico. Persistencia mediante revisión IndexedDB existente; escrituras serializadas desde interfaz. El modo edición local no es autenticación. No se afirma todavía ergonomía homologada.
 - Copia privada JSON del estado completo, validación de estructura e historial antes de restaurar, confirmación y revisión incrementada. 7 comprobaciones de lógica de la copia ejecutadas con dobles de validación. Integración y almacenamiento físico pendientes. No se incorpora fichero privado a GitHub.
 - Pendientes: PDF directo, PWA offline, alta manual de jugadores, revisión tras cierre definitivo y pruebas reales en navegador/iPhone.
+
+## CP018 — Adaptador PDF local experimental
+- PDF.js y licencia Apache copiados byte a byte desde la referencia aprobada MI BOWLING (sin modificarla). Blobs: 16352967e5499ab28ca5c5caf433509822d2d357, c83df7da98164a3da9f1055a3e758a87df208c65, f433b1a53f5b830a205fd2df78e2b34974656c7b.
+- Adaptador experimental de coordenadas, color y texto, deduplicación, identidad por nombre normalizado, reconstrucción y conciliación de marcador; ante formato ambiguo falla cerrado. Ocho comprobaciones sintéticas de normalización y detección de píxeles superadas. Aún no verificado con PDFs reales en PDF.js/browser; no equivale a importador homologado. Pendiente integración UI y pruebas de parser completo.
+- Revisión local visual de cuatro incidencias confirma dos iconos amarillos, no roja visible en esas filas; conservar incertidumbre, sin inferir expulsiones. Histórico privado original sin cambios.
