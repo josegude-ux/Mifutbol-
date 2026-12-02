@@ -31,3 +31,11 @@ Probar en Safari en un origen HTTPS LAB autorizado (no hay alojamiento habilitad
 No dar PASS sin ejecución y evidencia. Verificar también los cuatro casos disciplinarios ambiguos
 con información oficial adicional antes de fijar expulsiones. Los iconos de dos amarillas no resuelven
 por sí solos esa ambigüedad en la extracción.
+
+## CP030 — Preparación de homologación física, sin publicar
+- Código candidato: 53fec005f2a6af22ca5c4208a1ca6116a4c11246 (CP029). CI: 46929083824. Node y Chromium PASS; WebKit: en curso al cierre documental; no homologado.
+- No existe URL de LAB HTTPS habilitada; no instalar apps adicionales ni abrir acceso público. Antes de probar en iPhone, autorizar un origen HTTPS aislado y verificar que sirve exclusivamente este código candidato y datos ficticios. El modo edición local no es autenticación.
+- Registrar modelo de iPhone, versión iOS, Safari, orientación y versión/HEAD candidato; no utilizar datos nominales en capturas o logs.
+- Primero usar dos actas inventadas (incluido formato de margen distinto y tarjeta ancha), reimportar duplicado, corregir una incidencia y comparar marcador/participación. Verificar exportación SHA-256 y rechazo de copia alterada. La copia no es cifrada.
+- Con app cargada, probar bloqueo 5 min, retorno, cambios agrupados y guardado transaccional. En modo avión con Wi-Fi apagada: recargar, abrir historial, importar PDF ficticio, registrar acción, cerrar y reabrir; verificar datos y reloj. Repetir en Safari y, si se autoriza, acceso desde pantalla de inicio. No confundir origen inaccesible en CI con modo avión físico.
+- Si todas las pruebas ficticias pasan, la revisión de las 13 copias originales será únicamente local en dispositivo autorizado, con 12 jornadas únicas, 214 convocatorias, 81 sustituciones, 23 goles, 4 incidencias disciplinarias y 3 minutos desconocidos como referencia. Comparar por jugador en privado sin subir actas ni histórico. No sustituir CP020 hasta revisar; exportar respaldo previo. NO GO publicación hasta evidencia física y permisos reales de consulta/edición.
