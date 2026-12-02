@@ -148,5 +148,5 @@ export async function pdfPages(file){
    pages.push({items,rules,cards});page.cleanup();
   }
   return pages;
- }finally{if(doc)await doc.destroy();else await task.destroy()}
+ }finally{await task.destroy()}
 }

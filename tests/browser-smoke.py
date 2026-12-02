@@ -4,8 +4,16 @@ from synthetic_pdf import make_acta
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
-server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT)))
-threading.Thread(target=server.serve_forever,daemon=True).start()
+class LocalServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address=True
+
+def start_server(port=0):
+    instance=LocalServer(('127.0.0.1',port),functools.partial(Quiet,directory=str(ROOT)))
+    threading.Thread(target=instance.serve_forever,daemon=True).start()
+    return instance
+
+server=start_server()
+port=server.server_port
 try:
     engine=sys.argv[1] if len(sys.argv)>1 else 'chromium'
     if engine not in ('chromium','webkit'): raise ValueError('Motor no admitido')
@@ -41,13 +49,38 @@ try:
         assert result, 'Concurrent write protection'
         page.evaluate("async()=>{await navigator.serviceWorker.ready}")
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        ctx.set_offline(True)
+        print(engine, 'PASS: JSON, reimport, reload, revision conflict',flush=True)
+        # Independently test origin loss: no server listening, no HTTP cache fallback.
+        # WebKit's Playwright set_offline failed navigation in CP024; keep that probe separate.
+        server.shutdown()
+        server.server_close()
+        server=None
+        import socket
+        with socket.socket() as sock:
+            assert sock.connect_ex(('127.0.0.1',port))!=0, 'Origin still reachable'
         page.reload()
         expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+        assert page.evaluate("navigator.serviceWorker.controller !== null")
         page.get_by_role('button',name='Plantilla',exact=True).click()
         expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
-        ctx.set_offline(False)
-        print(engine, 'PASS: JSON, reimport, reload, revision conflict, offline reload',flush=True)
+        print(engine, 'PASS: reload with origin unavailable',flush=True)
+        server=start_server(port)
+        # This is distinct from origin loss; a failure remains a failed check.
+        network_emulation_error=None
+        ctx.set_offline(True)
+        try:
+            page.reload()
+            expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+            page.get_by_role('button',name='Plantilla',exact=True).click()
+            expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
+            print(engine, 'PASS: Playwright offline emulation',flush=True)
+        except Exception as error:
+            network_emulation_error=str(error)
+            print(engine, 'FAIL: Playwright offline emulation:',network_emulation_error,flush=True)
+        finally:
+            ctx.set_offline(False)
+            page.goto(url)
+            expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
         # Real PDF.js extraction of an invented six-page acta.
         page.get_by_role('button',name='Más',exact=True).click()
         page.get_by_role('button',name='Habilitar edición local').click()
@@ -69,7 +102,11 @@ try:
         expect(page.locator('#status')).to_contain_text('Actas confirmadas')
         page.get_by_role('button',name='Partidos',exact=True).click()
         expect(page.get_by_text('Demo rival',exact=True)).to_be_visible()
-        browser.close()
         print(engine, 'PASS: PDF.js fixture',flush=True)
+        browser.close()
+        if network_emulation_error:
+            raise AssertionError('Offline emulation failed: '+network_emulation_error)
 finally:
-    server.shutdown()
+    if server is not None:
+        server.shutdown()
+        server.server_close()
