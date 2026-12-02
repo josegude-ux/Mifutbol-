@@ -69,7 +69,7 @@ try:
    assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-dorsales-cp064");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-directory-cp068");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
@@ -85,23 +85,37 @@ try:
     page.screenshot(path=str(out/(engine+'-alineacion.png')),full_page=True)
     page.get_by_role('button',name='Volver a partidos').click()
    if view=='Plantilla':
-    # Whole-season projection contains twelve collective-only rounds plus one local round.
-    # Known lower-bound minutes must be colored despite incomplete coverage.
+    expect(page.locator('.directory-row')).to_have_count(13)
+    assert page.locator('.directory-row .kit-number').all_text_contents()==[str(i) for i in range(1,14)]
+    expect(page.locator('.participation-bar')).to_have_count(0)
+    page.get_by_label('Buscar en plantilla').fill('12')
+    expect(page.locator('.directory-row')).to_have_count(1)
+    page.get_by_label('Buscar en plantilla').fill('')
     row=page.locator('.featured-row')
-    expect(row.locator('.bar-percent')).to_contain_text('≥')
-    expect(row.locator('.participation-bar.low')).to_be_visible()
-    expect(row.locator('.heat-value.low')).to_have_css('color','rgb(227, 76, 82)')
-    expect(row).to_contain_text('mínimo confirmado')
     row.click()
     expect(page.get_by_text('Participación comparada',exact=True)).to_be_visible()
     expect(page.get_by_text('mínimo confirmado; cobertura incompleta.',exact=False)).to_be_visible()
     expect(page.locator('section').filter(has=page.get_by_role('heading',name='Participación comparada',exact=True)).locator('progress.low')).to_be_visible()
     page.get_by_role('button',name='Volver a plantilla',exact=True).click()
-    print(engine,'PASS CP063: partial known lower bound colored in roster and profile, uncertainty retained',flush=True)
+    print(engine,'PASS CP068: directory ordered, search, no statistical bars, complete-season profile',flush=True)
+   if view=='Estadísticas':
+    expect(page.locator('.directory-row')).to_have_count(0)
+    row=page.locator('.featured-row')
+    expect(row.locator('.bar-percent')).to_contain_text('≥')
+    expect(row.locator('.participation-bar.low')).to_be_visible()
+    expect(row.locator('.heat-value.low')).to_have_css('color','rgb(227, 76, 82)')
+    expect(row).to_contain_text('mínimo confirmado')
+    expect(page.locator('.rank-number')).to_have_count(13)
     page.get_by_role('button',name='Dorsal',exact=True).click()
     assert page.locator('.player-row .kit-number').all_text_contents()==[str(i) for i in range(1,14)]
     page.get_by_role('button',name='Minutos',exact=True).click()
-   if view=='Estadísticas':
+    page.get_by_role('button',name='Evolución',exact=True).click()
+    expect(page.locator('.evolution-plot .round-row')).to_have_count(13)
+    page.get_by_label('Jugador para evolución').select_option('demo-1')
+    expect(page.locator('.evolution-plot .round-row').last).to_contain_text('90′')
+    check_layout('Evolución')
+    page.screenshot(path=str(out/(engine+'-evolucion.png')),full_page=True)
+    page.get_by_role('button',name='Comparativas',exact=True).click()
     page.get_by_role('button',name='Intervalo').click()
     page.get_by_label('Desde jornada').fill('13')
     page.get_by_label('Hasta jornada').fill('13')
@@ -112,9 +126,10 @@ try:
     expect(page.locator('.player-row .heat-value.low').first).to_have_text('0%')
     page.get_by_role('button',name='Equipo',exact=True).click()
     expect(page.get_by_text('Forma reciente')).to_be_visible()
+    expect(page.locator('.team-evolution-row')).to_have_count(1)
     check_layout('Equipo')
     page.screenshot(path=str(out/(engine+'-equipo.png')),full_page=True)
-    page.get_by_role('button',name='Plantilla completa',exact=True).click()
+    page.get_by_role('button',name='Comparativas',exact=True).click()
    page.screenshot(path=str(out/(engine+'-'+view+'.png')),full_page=True)
   page.locator('.featured-row').click()
   expect(page.get_by_text('Evolución por jornadas')).to_be_visible()
@@ -155,6 +170,59 @@ try:
   page.get_by_role('button',name='Cambiar contraste').click()
   check_layout('Más')
   page.screenshot(path=str(out/(engine+'-mas.png')),full_page=True)
+  # Independent fictitious conflicted roster, never the user's data.
+  review_ctx=browser.new_context(viewport={'width':375,'height':812},is_mobile=True,has_touch=True,accept_downloads=True)
+  q=review_ctx.new_page();q.goto('http://127.0.0.1:'+str(server.server_port)+'/index.html')
+  q.locator('#nav').get_by_role('button',name='Más',exact=True).click()
+  q.get_by_role('button',name='Habilitar edición local').click()
+  conflict_profiles=[{'id':'p-a','name':'FICTICIO, ALFA'},{'id':'p-b','name':'FICTICIO, BETA'}]
+  def conflict_row(pid,n):return {'playerId':pid,'dorsal':n,'starter':True,'played':True,'minutes':90,'goals':0,'assists':None,'yellow':0,'redRecorded':0}
+  def conflict_match(round,n,m):return {'round':round,'date':'2026-12-05','opponent':'Rival ficticio','venue':'home','gf':0,'ga':0,'duration':90,'participation':[conflict_row('p-a',n),conflict_row('p-b',m)]}
+  conflict={'schemaVersion':1,'team':base['team'],'season':base['season'],'profiles':conflict_profiles,'matches':[conflict_match(13,7,8),conflict_match(14,9,7)]}
+  q.get_by_label('Pegar histórico privado').fill(json.dumps(conflict))
+  q.get_by_role('button',name='Revisar texto pegado').click()
+  expect(q.locator('#history-import-summary')).to_contain_text('Dorsales a revisar')
+  q.get_by_role('button',name='Confirmar importación').click()
+  expect(q.locator('#status')).to_contain_text('Importación confirmada')
+  snapshot_js="""async()=>{const m=await import('./src/storage.mjs');const db=await m.openDB();try{return await m.readState(db)}finally{db.close()}}"""
+  original=q.evaluate(snapshot_js)
+  q.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
+  expect(q.locator('.directory-row .kit-number')).to_have_text(['—','—'])
+  q.get_by_role('button',name='Revisar dorsales',exact=True).click()
+  first=q.get_by_label('Confirmar dorsal de FICTICIO, ALFA');second=q.get_by_label('Confirmar dorsal de FICTICIO, BETA')
+  first.fill('9');second.fill('9')
+  q.get_by_role('button',name='Guardar dorsales confirmados').click()
+  expect(q.locator('#dorsal-review-status')).to_contain_text('duplicado')
+  assert q.evaluate(snapshot_js)==original
+  second.fill('8')
+  q.once('dialog',lambda dialog:dialog.accept())
+  q.get_by_role('button',name='Guardar dorsales confirmados').click()
+  expect(q.locator('#status')).to_contain_text('Dorsales confirmados localmente')
+  confirmed=q.evaluate(snapshot_js)
+  assert confirmed['matches']==original['matches'] and confirmed['profiles']==original['profiles']
+  assert confirmed['revision']==original['revision']+1 and len(confirmed['dorsalReview']['assignments'])==2
+  q.reload();q.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
+  expect(q.locator('.directory-row .kit-number')).to_have_text(['8','9'])
+  assert q.evaluate(snapshot_js)==confirmed
+  q.locator('#nav').get_by_role('button',name='Más',exact=True).click()
+  q.get_by_role('button',name='Habilitar edición local').click()
+  with q.expect_download() as downloaded:q.get_by_role('button',name='Exportar copia',exact=True).click()
+  backup_path=downloaded.value.path()
+  q.get_by_label('Selecciona copia privada').set_input_files(str(backup_path))
+  restore=q.get_by_role('button',name='Sustituir por copia revisada')
+  expect(restore).to_be_enabled()
+  q.once('dialog',lambda dialog:dialog.accept());restore.click()
+  expect(q.locator('#status')).to_contain_text('Copia restaurada')
+  restored=q.evaluate(snapshot_js)
+  assert restored['dorsalReview']==confirmed['dorsalReview'] and restored['matches']==original['matches'] and restored['profiles']==original['profiles']
+  q.locator('#nav').get_by_role('button',name='Directo',exact=True).click()
+  expect(q.get_by_label('Dorsal de FICTICIO, ALFA',exact=True)).to_have_value('9')
+  assert q.get_by_label('Dorsal de FICTICIO, ALFA',exact=True).get_attribute('readonly') is not None
+  q.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
+  q.get_by_role('button',name='Revisar dorsales',exact=True).click()
+  q.screenshot(path=str(out/(engine+'-revision-dorsales.png')),full_page=True)
+  review_ctx.close()
+  print(engine,'PASS CP068: explicit private review, duplicate rejected, original actas unchanged, reload, sealed backup export/restore, fixed dorsal in live',flush=True)
   # Real origin shutdown independently of browser offline emulation.
   server.shutdown();server.server_close()
   for asset in ['stadium','jersey']:

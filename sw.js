@@ -1,4 +1,4 @@
-const CACHE='mi-futbol-shell-lab-dorsales-cp064';
+const CACHE='mi-futbol-shell-lab-directory-cp068';
 const ASSETS=['./index.html','./assets/stadium.svg','./assets/stadium.webp','./assets/jersey.webp','./assets/jersey.svg','./assets/pitch.svg','./assets/ball.svg','./manifest.webmanifest','./icons/icon.svg','./src/style.css','./src/app.mjs','./src/domain.mjs','./src/history.mjs','./src/storage.mjs','./src/live.mjs','./src/backup.mjs','./src/maintenance.mjs','./src/ui-metrics.mjs','./src/pdf-rffm.mjs','./data/temporada-2026-2027.json','./vendor/pdfjs/pdf.min.mjs','./vendor/pdfjs/pdf.worker.min.mjs'];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
@@ -11,7 +11,7 @@ self.addEventListener('fetch',event=>{const r=event.request;if(r.method!=='GET'|
 });
 
 // CP050: only the dedicated, uncached recovery page may request activation.
-const VERSION='CP064';
+const VERSION='CP068';
 const readUpdateState=()=>new Promise((resolve,reject)=>{
  const r=indexedDB.open('mi-futbol-lab-v1',1);
  r.onupgradeneeded=()=>r.transaction.abort();r.onblocked=()=>reject(Error('Histórico bloqueado'));r.onerror=()=>reject(r.error);

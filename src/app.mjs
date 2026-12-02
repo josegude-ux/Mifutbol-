@@ -6,7 +6,7 @@ import {backupEnvelope,prepareRestore} from './backup.mjs';
 import {pdfPages,parseRffmPages} from './pdf-rffm.mjs';
 import {addProfile,reviseClosed,sealBackup,unsealBackup} from './maintenance.mjs';
 import {normalizeName} from './pdf-rffm.mjs';
-import {participationStats,heatBand,participationBand,metricValue,sortPlayers,seasonDorsals,dorsalIssues,displayName} from './ui-metrics.mjs';
+import {participationStats,heatBand,participationBand,metricValue,sortPlayers,seasonDorsals,dorsalIssues,displayName,setSeasonDorsals,validateDorsalReview} from './ui-metrics.mjs';
 const main=document.querySelector('#main'), status=document.querySelector('#status');
 const collective=await fetch('./data/temporada-2026-2027.json').then(r=>{if(!r.ok)throw Error('No se pudo leer temporada');return r.json()});
 let state={team:collective.team,season:collective.season,profiles:[],matches:[],revision:0}, db, view='inicio', editor=false, pending=null;
@@ -17,13 +17,13 @@ const say=t=>status.textContent=t;
 try{db=await openDB();state=await readState(db)??state;say('LAB · Datos individuales solo en este dispositivo')}catch(e){say('Almacenamiento no disponible: '+e.message)}
 const known=(n,missing)=>missing?(n?'~'+n+' (parcial)':'—'):n;
 function table(s,headers,rows){const wrap=el('div',undefined,'scroll'),t=el('table'),h=el('tr');headers.forEach(x=>h.append(el('th',x)));t.append(h);rows.forEach(row=>{const r=el('tr');row.forEach(x=>{const c=el('td');if(x instanceof Node)c.append(x);else c.textContent=String(x);r.append(c)});t.append(r)});wrap.append(t);s.append(wrap)}
-const ui={metric:'minutes',period:'season',from:1,to:null,query:'',statsMode:'players'};
+const ui={metric:'minutes',period:'season',from:1,to:null,query:'',rosterQuery:'',statsMode:'players',evolutionId:null,reviewShirts:false};
 const seasonMatches=()=>mergeCollective(collective.matches,state.matches);
 const phaseLabel={first:'1ª parte',break:'Descanso',second:'2ª parte',finished:'Finalizado'};
 const eventLabel={goal:'Gol propio',rivalGoal:'Gol rival',yellow:'Amarilla',dismissal:'Expulsión',substitutionGroup:'Cambios'};
 function range(){const a=seasonMatches();return ui.period==='five'?[a.slice(-5)[0]?.round??1,a.at(-1)?.round??1]:ui.period==='custom'?[ui.from,ui.to??a.at(-1)?.round??1]:[1,Infinity]}
-function playerStats(){return participationStats(state,seasonMatches(),...range())}
-function setView(v){view=v;pending=null;render();window.scrollTo(0,0)}
+function playerStats(){return participationStats(state,seasonMatches(),...(view==='estadisticas'?range():[1,Infinity]))}
+function setView(v){view=v;pending=null;ui.reviewShirts=false;render();window.scrollTo(0,0)}
 function navState(){main.dataset.view=view;document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
 function cardMetric(k,v){const d=el('div',undefined,'metric');d.append(el('strong',v),el('span',k));return d}
 function metricGrid(s,items){const d=el('div',undefined,'stats');for(const [k,v] of items)d.append(cardMetric(k,v));s.append(d)}
@@ -35,12 +35,12 @@ function hero(s,kicker,title,sub){s.classList.add('hero');const banner=el('div',
 function periodControls(s){const row=el('div',undefined,'filter-row');for(const [v,label] of [['season','Temporada'],['five','Últimas 5'],['custom','Intervalo']]){const b=btn(label,()=>{ui.period=v;render()});b.setAttribute('aria-pressed',String(ui.period===v));row.append(b)}s.append(row);if(ui.period==='custom'){const a=fieldInput('number',String(ui.from),'Desde jornada'),b=fieldInput('number',String(ui.to??seasonMatches().at(-1)?.round??1),'Hasta jornada');a.min=b.min='1';const r=el('div',undefined,'filter-row');const label1=el('label','Desde');label1.append(a);const label2=el('label','Hasta');label2.append(b);r.append(label1,label2,btn('Aplicar',()=>{const f=Number(a.value),t=Number(b.value);if(!Number.isInteger(f)||!Number.isInteger(t)||f<1||t<f){say('Intervalo incorrecto');return}ui.from=f;ui.to=t;render()}));s.append(r)}}
 const metricOptions=[['minutes','Minutos'],['starts','Titular'],['played','Partidos'],['goals','Goles'],['assists','Asist.'],['yellow','TA'],['red','TR'],['dorsal','Dorsal']];
 function valueLabel(p,metric){if(metric==='dorsal')return p.dorsal??'—';if(metric==='minutes')return p.knownRows?(p.complete?'':'≥ ')+p.knownMinutes+'′':'—';if(metric==='played'||metric==='starts'){const n=metricValue(p,metric);return n===null?'—':(p.rows.some(r=>r.played===null)?'≥ ':'')+n}const n=metricValue(p,metric);return n===null?'—':(p[metric+'Missing']||p.rows.some(r=>r.played===null)?'≥ ':'')+n}
-function playerRow(p,metric,max){const r=btn('',()=>showProfile(p));r.className='player-row'+(p.dorsal===12?' featured-row':'');const head=el('div',undefined,'player-head');const label=el('span',displayName(p.name),'player-name');label.title=p.name;head.append(dorsal(p),label,el('strong',valueLabel(p,metric),'player-value'));r.append(head);
+function playerRow(p,metric,max,rank=null){const r=btn('',()=>showProfile(p));r.className='player-row'+(p.dorsal===12?' featured-row':'');const head=el('div',undefined,'player-head');const label=el('span',displayName(p.name),'player-name');label.title=p.name;if(rank!==null)head.append(el('span',String(rank),'rank-number'));head.append(dorsal(p),label,el('strong',valueLabel(p,metric),'player-value'));r.append(head);
  if(metric==='minutes'){const foot=el('div',undefined,'bar-line');foot.append(bar(p.lowerBound,100,participationBand(p)),el('span',p.percent===null?(p.lowerBound===null?'—':'≥ '+Math.round(p.lowerBound)+'%'):(Math.round(p.percent)+'%'),'bar-percent heat-value '+participationBand(p)));r.append(foot);if(!p.complete)r.append(el('small',p.knownRows+' de '+p.rows.length+' jornadas con minutos · mínimo confirmado','muted'))}
  else if(metric!=='dorsal')r.append(bar(metricValue(p,metric),max,'orange'));
  if(p.dorsalStatus==='conflict')r.append(el('small','Dorsal pendiente · actas: '+p.observedDorsals.join(', '),'notice'));
  return r}
-function showProfile(p){main.replaceChildren();window.scrollTo(0,0);const st=playerStats().find(x=>x.id===p.id);if(!st){render();return}const s=section('Ficha individual');s.classList.add('profile-hero');s.append(btn('Volver a '+(view==='estadisticas'?'estadísticas':'plantilla'),()=>render()));const identity=el('div',undefined,'identity');identity.append(dorsal(st),el('h2',displayName(st.name)));s.append(identity);if(st.dorsalStatus==='conflict')s.append(el('p','Dorsal de temporada pendiente de revisión · actas: '+st.observedDorsals.join(', '),'notice'));metricGrid(s,[['Minutos est.',valueLabel(st,'minutes')],['Participación',st.percent===null?(st.lowerBound===null?'—':'≥ '+Math.round(st.lowerBound)+'%'):Math.round(st.percent)+'%'],['Partidos',valueLabel(st,'played')],['Titular',valueLabel(st,'starts')],['Goles',valueLabel(st,'goals')],['Asist.',valueLabel(st,'assists')],['TA',valueLabel(st,'yellow')],['TR',valueLabel(st,'red')]]);
+function showProfile(p){main.replaceChildren();window.scrollTo(0,0);const st=playerStats().find(x=>x.id===p.id);if(!st){render();return}const s=section('Ficha individual');s.classList.add('profile-hero');s.append(btn('Volver a '+(view==='estadisticas'?'estadísticas':view==='inicio'?'inicio':'plantilla'),()=>render()));const identity=el('div',undefined,'identity');identity.append(dorsal(st),el('h2',displayName(st.name)));s.append(identity);if(st.dorsalStatus==='conflict')s.append(el('p','Dorsal de temporada pendiente de revisión · actas: '+st.observedDorsals.join(', '),'notice'));if(st.dorsalConfirmed)s.append(el('p','Dorsal de temporada confirmado localmente'+(st.dorsalDiscrepancy?' · Actas originales: '+st.observedDorsals.join(', '):''),'muted'));metricGrid(s,[['Minutos est.',valueLabel(st,'minutes')],['Participación',st.percent===null?(st.lowerBound===null?'—':'≥ '+Math.round(st.lowerBound)+'%'):Math.round(st.percent)+'%'],['Partidos',valueLabel(st,'played')],['Titular',valueLabel(st,'starts')],['Goles',valueLabel(st,'goals')],['Asist.',valueLabel(st,'assists')],['TA',valueLabel(st,'yellow')],['TR',valueLabel(st,'red')]]);
  const peer=playerStats().filter(x=>x.complete);const avg=peer.length?peer.reduce((n,x)=>n+x.percent,0)/peer.length:null;
  const c=section('Participación comparada');c.append(el('p',avg===null?'Sin media comparable: faltan jornadas completas.':'Media de perfiles con cobertura completa: '+Math.round(avg)+'% ('+peer.length+' jugadores)','muted'),bar(st.lowerBound,100,participationBand(st)));if(!st.complete&&st.lowerBound!==null)c.append(el('p','≥ '+Math.round(st.lowerBound)+'% · mínimo confirmado; cobertura incompleta.','muted'));if(avg!==null)c.append(bar(avg,100,'orange'));
  const h=section('Evolución por jornadas');for(const m of st.rows){const r=el('div',undefined,'round-row');r.append(el('span','J'+m.round),bar(m.minutes,m.duration,heatBand(m.minutes===null?null:100*m.minutes/m.duration)),el('strong',m.minutes===null?'—':m.minutes+'′'));h.append(r)}
@@ -52,8 +52,86 @@ function renderTeamStats(s){
  metricGrid(s,[['PJ',a.length],['Puntos',3*w+e],['Victorias',w],['Empates',e],['Derrotas',a.length-w-e],['GF / GC',gf+' / '+ga]]);
  const box=el('div',undefined,'team-overview');box.append(cardMetric('Goles a favor / partido',a.length?(gf/a.length).toFixed(2):'—'),cardMetric('Goles en contra / partido',a.length?(ga/a.length).toFixed(2):'—'));s.append(box);
  const form=el('div',undefined,'form-strip');for(const m of a.slice(-5)){const chip=resultChip(m);chip.textContent=m.gf>m.ga?'V':m.gf===m.ga?'E':'D';chip.setAttribute('aria-label','J'+m.round+' '+chip.textContent);form.append(chip)}s.append(el('h3','Forma reciente'),form);
+ renderTeamEvolution(s,a);
  const players=playerStats();for(const [metric,label] of [['minutes','Más minutos conocidos'],['goals','Más goles conocidos'],['assists','Más asistencias conocidas']]){const ranked=sortPlayers(players,metric).filter(p=>(metricValue(p,metric)??0)>0).slice(0,3);s.append(el('h3',label));if(!ranked.length)s.append(el('p','Sin registros positivos confirmados','muted'));else for(const p of ranked)s.append(playerRow(p,metric,Math.max(1,...ranked.map(x=>metricValue(x,metric)??0))))}s.append(el('p','Los rankings se basan en registros conocidos y pueden estar incompletos. No son valoraciones de rendimiento.','notice'))
 }
+
+function rosterMatches(p,q){return !q||normalizeName(p.name).includes(normalizeName(q))||String(p.dorsal??'').includes(q)||p.observedDorsals?.some(n=>String(n).includes(q))}
+function directoryRow(p){
+ const r=btn('',()=>showProfile(p));r.className='directory-row'+(p.dorsal===12?' featured-row':'');
+ const info=el('span',undefined,'directory-info'),name=el('strong',displayName(p.name),'player-name');name.title=p.name;
+ const detail=p.dorsalStatus==='conflict'?'Revisar dorsales: '+p.observedDorsals.join(' / '):p.dorsalStatus==='unknown'?'Dorsal sin confirmar':p.dorsalConfirmed?'Dorsal confirmado':'Dorsal según actas';
+ info.append(name,el('small',detail,p.dorsalStatus==='fixed'?'muted':'notice'));
+ r.append(dorsal(p),info,el('span','›','directory-arrow'));return r
+}
+function renderDorsalReview(s,players){
+ const panel=el('section');panel.className='dorsal-review';panel.append(el('h3','Revisión privada de dorsales'),el('p','Confirma únicamente números que conozcas. Los campos vacíos mantienen la inferencia de las actas; borrar un número confirmado vuelve a esa inferencia. Las actas originales no se cambian.','muted'));
+ const known=validateDorsalReview(state),ordered=[...players].sort((a,b)=>Number(a.dorsalStatus==='fixed')-Number(b.dorsalStatus==='fixed')||a.name.localeCompare(b.name,'es')),fields=[];
+ for(const p of ordered){
+  const line=el('div',undefined,'dorsal-review-row'),info=el('div'),label=el('strong',displayName(p.name));
+  info.append(label,el('small','Actas: '+(p.observedDorsals.join(' / ')||'—')+(p.dorsalConfirmed?' · Confirmado':p.dorsalStatus==='fixed'?' · Inferido':' · Pendiente'),'muted'));
+  const field=fieldInput('number',known.get(p.id)??'','Confirmar dorsal de '+p.name);field.min='1';field.step='1';field.placeholder=p.dorsal??'—';fields.push({id:p.id,field});line.append(info,field);panel.append(line)
+ }
+ const message=el('p','','notice');message.id='dorsal-review-status';message.setAttribute('role','status');
+ const save=btn('Guardar dorsales confirmados',async()=>{
+  if(writing||!editor||!db||state.live){message.textContent='Revisión bloqueada durante un partido o sin edición local.';return}
+  try{
+   const next=setSeasonDorsals(state,fields.filter(x=>x.field.value.trim()!=='').map(x=>({playerId:x.id,dorsal:Number(x.field.value)})));
+   if(next===state){message.textContent='No hay cambios que guardar.';return}
+   if(!confirm('¿Confirmar asignaciones de temporada? Las actas originales no se modifican.'))return;
+   save.disabled=true;await persistNext(next);ui.reviewShirts=false;say('Dorsales confirmados localmente');render()
+  }catch(e){message.textContent=e.message;save.disabled=false}
+ });save.disabled=!db||!!state.live;
+ panel.append(message,save,btn('Cancelar revisión',()=>{ui.reviewShirts=false;render()}));s.append(panel)
+}
+function renderDirectory(){
+ const s=section('Plantilla');s.classList.add('directory-panel');
+ const players=sortPlayers(participationStats(state,seasonMatches()),'dorsal'),pendingCount=players.filter(p=>p.dorsalStatus!=='fixed').length;
+ s.append(el('p',collective.team+' · '+collective.season,'muted'));
+ metricGrid(s,[['Jugadores',players.length],['Dorsales asignados',players.length-pendingCount],['Pendientes',pendingCount]]);
+ if(!players.length){s.append(el('p','Sin perfiles locales. Importa una base revisada en Más.','notice'));return}
+ const review=btn(ui.reviewShirts?'Cerrar revisión':'Revisar dorsales',()=>{if(!editor){say('Habilita edición local desde Más para confirmar dorsales');setView('configuracion');return}if(state.live){say('Finaliza el partido antes de revisar dorsales');return}ui.reviewShirts=!ui.reviewShirts;render()});
+ s.append(review);
+ if(ui.reviewShirts&&editor&&!state.live)renderDorsalReview(s,players);
+ const search=fieldInput('search',ui.rosterQuery,'Buscar en plantilla');search.placeholder='Buscar nombre o dorsal';
+ const list=el('div',undefined,'directory-list');
+ const fill=()=>{list.replaceChildren();for(const p of players.filter(p=>rosterMatches(p,ui.rosterQuery.trim())))list.append(directoryRow(p));if(!list.childElementCount)list.append(el('p','Sin coincidencias','muted'))};
+ search.oninput=()=>{ui.rosterQuery=search.value;fill()};s.append(search,list);fill();
+ s.append(el('p','Orden por dorsal de temporada; los pendientes aparecen al final. Las posiciones no están confirmadas.','muted'))
+}
+function renderEvolutionRows(s,st){
+ for(const m of st.rows){const r=el('div',undefined,'round-row');r.append(el('span','J'+m.round),bar(m.minutes,m.duration,heatBand(m.minutes===null?null:100*m.minutes/m.duration)),el('strong',m.minutes===null?'—':m.minutes+'′'));s.append(r)}
+}
+function renderPlayerEvolution(s,stats){
+ s.append(el('h3','Evolución por jornadas'));
+ if(!stats.length){s.append(el('p','Sin datos individuales locales.','muted'));return}
+ const ordered=sortPlayers(stats,'dorsal'),select=selectOf(ordered.map(p=>[p.id,(p.dorsal??'—')+' · '+displayName(p.name)]));
+ select.setAttribute('aria-label','Jugador para evolución');select.className='evolution-select';select.value=ordered.some(p=>p.id===ui.evolutionId)?ui.evolutionId:(ordered.find(p=>p.dorsal===12)??ordered[0]).id;
+ const plot=el('div',undefined,'evolution-plot');
+ const fill=()=>{ui.evolutionId=select.value;const p=ordered.find(x=>x.id===select.value);plot.replaceChildren();metricGrid(plot,[['Minutos est.',valueLabel(p,'minutes')],['Partidos',valueLabel(p,'played')],['Titular',valueLabel(p,'starts')]]);renderEvolutionRows(plot,p);plot.append(btn('Ver ficha individual',()=>showProfile(p)))};
+ select.onchange=fill;s.append(select,plot);fill();s.append(el('p','— = minutos sin confirmar. Los colores expresan participación por encuentro.','muted'))
+}
+function renderTeamEvolution(s,matches){
+ s.append(el('h3','Evolución colectiva por jornadas'));const chart=el('div',undefined,'team-evolution'),max=Math.max(1,...matches.flatMap(m=>[m.gf,m.ga]));
+ if(!matches.length)chart.append(el('p','Sin jornadas en el intervalo','muted'));
+ for(const m of matches){const row=el('div',undefined,'team-evolution-row'),bars=el('div',undefined,'team-evolution-bars');bars.append(bar(m.gf,max,'high'),bar(m.ga,max,'low'));row.append(el('span','J'+m.round),bars,el('strong',m.gf+'–'+m.ga));chart.append(row)}
+ s.append(el('p','Verde: goles a favor · Rojo: goles en contra','muted'),chart)
+}
+function renderStatistics(){
+ const s=section('Estadísticas de plantilla');s.classList.add('statistics-panel');s.append(el('p',collective.team+' · '+collective.season,'muted'));
+ const tabs=el('div',undefined,'filter-row');for(const [v,label] of [['players','Comparativas'],['evolution','Evolución'],['team','Equipo']]){const b=btn(label,()=>{ui.statsMode=v;render()});b.setAttribute('aria-pressed',String(ui.statsMode===v));tabs.append(b)}s.append(tabs);periodControls(s);
+ if(ui.statsMode==='team'){renderTeamStats(s);return}
+ const stats=playerStats();if(ui.statsMode==='evolution'){renderPlayerEvolution(s,stats);return}
+ if(!stats.length){s.append(el('p','Sin datos individuales locales. Importa una base revisada en Más.','notice'));return}
+ const [from,to]=range();metricGrid(s,[['Perfiles con registro',stats.filter(p=>p.rows.some(r=>r.played!==null)).length],['Jornadas',seasonMatches().filter(m=>m.round>=from&&m.round<=to).length],['Min. posibles / jugador',stats[0].possible]]);
+ const controls=el('div',undefined,'filter-row');for(const [key,label] of metricOptions){const b=btn(label,()=>{ui.metric=key;render()});b.setAttribute('aria-pressed',String(ui.metric===key));controls.append(b)}s.append(controls);
+ const search=fieldInput('search',ui.query,'Buscar jugador o dorsal');search.placeholder='Buscar nombre o dorsal';s.append(search,el('h3',ui.metric==='dorsal'?'Comparativa por dorsal':'Ranking · '+metricOptions.find(x=>x[0]===ui.metric)[1]));
+ const list=el('div',undefined,'player-list'),sorted=sortPlayers(stats,ui.metric),max=Math.max(1,...stats.map(p=>metricValue(p,ui.metric)??0));
+ const fill=()=>{list.replaceChildren();sorted.forEach((p,i)=>{if(rosterMatches(p,ui.query.trim()))list.append(playerRow(p,ui.metric,max,ui.metric==='dorsal'?null:i+1))});if(!list.childElementCount)list.append(el('p','Sin coincidencias','muted'))};
+ search.oninput=()=>{ui.query=search.value;fill()};fill();s.append(list);
+ if(ui.metric==='minutes'){const legend=el('div',undefined,'heat-legend');for(const [name,band] of [['0–20%','low'],['21–40%','low-mid'],['41–60%','mid'],['61–80%','mid-high'],['81–100%','high']])legend.append(el('span',name,band));s.append(legend,el('p','Porcentaje sobre minutos reglamentarios posibles del intervalo. 90 min nominales si el acta local no aporta duración. Gris = sin minutos conocidos; ≥ indica mínimo confirmado. Si faltan datos, el color corresponde al mínimo conocido y puede aumentar. El color mide participación, no rendimiento.','notice'))}
+}
+
 function render(){main.replaceChildren();navState();
  if(view==='inicio'){const a=seasonMatches(),s=section(collective.team);hero(s,'MI FÚTBOL · '+collective.season,collective.team,collective.competition+' · Grupo '+collective.group);const w=a.filter(m=>m.gf>m.ga).length,e=a.filter(m=>m.gf===m.ga).length,d=a.length-w-e;metricGrid(s,[['Puntos',3*w+e],['Partidos',a.length],['Victorias',w],['Empates',e],['Derrotas',d],['GF / GC',a.reduce((n,m)=>n+m.gf,0)+' / '+a.reduce((n,m)=>n+m.ga,0)]]);
  const next=section(state.live?'Partido en curso':'Día de partido');next.classList.add('match-day');next.append(el('p',state.live?'J'+state.live.round+' · '+state.live.opponent:'Próximo encuentro sin confirmar.','muted'));const go=btn(state.live?'Volver al directo':'Abrir directo',()=>setView('directo'));go.className='primary';next.append(go);
@@ -61,11 +139,8 @@ function render(){main.replaceChildren();navState();
  const f=section('Dorsal destacado · 12');f.classList.add('spotlight');const candidates=participationStats(state,a).filter(x=>x.dorsal===12);if(candidates.length===1)f.append(playerRow(candidates[0],'minutes',100));else f.append(el('p',candidates.length?'Varios perfiles con dorsal 12: revisa la plantilla.':'Sin perfil local identificado con dorsal 12.','muted'));f.append(btn('Ver plantilla',()=>setView('plantilla')));main.insertBefore(f,r);}
  else if(view==='partidos'){const s=section('Partidos');s.append(el('p','Resultados disponibles · '+collective.season,'muted'));for(const m of seasonMatches().slice().reverse()){const r=matchRow(m);const local=state.matches.find(x=>x.round===m.round);if(local?.participation?.length){const b=btn('Alineación',()=>showLineup(local));b.className='lineup-link';b.setAttribute('aria-label','Alineación J'+m.round);r.append(b)}if(editor&&state.matches.some(x=>x.round===m.round&&x.liveRecord&&x.source==='Registro personal')){const b=btn('Revisar',()=>renderClosed(m.round));r.append(b)}s.append(r)}}
  else if(view==='directo'){renderLive();}
- else if(view==='plantilla'||view==='estadisticas'){const s=section(view==='plantilla'?'Plantilla':'Estadísticas de plantilla');s.append(el('p',collective.team+' · '+collective.season,'muted'));if(view==='estadisticas'){const tabs=el('div',undefined,'filter-row');for(const [v,label] of [['players','Plantilla completa'],['team','Equipo']]){const b=btn(label,()=>{ui.statsMode=v;render()});b.setAttribute('aria-pressed',String(ui.statsMode===v));tabs.append(b)}s.append(tabs);periodControls(s);if(ui.statsMode==='team'){renderTeamStats(s);return}}else ui.period='season';
- const stats=playerStats();if(!stats.length)s.append(el('p','Sin datos individuales locales. Importa una base revisada en Más.','notice'));
- else {const controls=el('div',undefined,'filter-row');for(const [key,label] of metricOptions){const b=btn(label,()=>{ui.metric=key;render()});b.setAttribute('aria-pressed',String(ui.metric===key));controls.append(b)}s.append(controls);const search=fieldInput('search',ui.query,'Buscar jugador o dorsal');search.placeholder='Buscar nombre o dorsal';s.append(search);const list=el('div',undefined,'player-list');const sorted=sortPlayers(stats,ui.metric);const max=Math.max(1,...stats.map(x=>metricValue(x,ui.metric)??0));
- const fill=()=>{list.replaceChildren();const q=ui.query.toLocaleLowerCase('es').trim();for(const p of sorted.filter(x=>!q||x.name.toLocaleLowerCase('es').includes(q)||(String(x.dorsal??'').includes(q)||x.observedDorsals?.some(n=>String(n).includes(q)))))list.append(playerRow(p,ui.metric,max));if(!list.childElementCount)list.append(el('p','Sin coincidencias','muted'))};search.oninput=()=>{ui.query=search.value;fill()};fill();s.append(list);if(ui.metric==='minutes'){const legend=el('div',undefined,'heat-legend');for(const [name,band] of [['0–20%','low'],['21–40%','low-mid'],['41–60%','mid'],['61–80%','mid-high'],['81–100%','high']])legend.append(el('span',name,band));s.append(legend,el('p','Porcentaje sobre minutos reglamentarios posibles del intervalo. 90 min nominales si el acta local no aporta duración. Gris = sin minutos conocidos; ≥ indica mínimo confirmado. Si faltan datos, el color corresponde al mínimo conocido y puede aumentar. El color mide participación, no rendimiento.','notice'))}}
- }
+ else if(view==='plantilla'){renderDirectory()}
+ else if(view==='estadisticas'){renderStatistics()}
  else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderProfileAdd();renderBackup();renderPdfImport();renderHistoryImport();}}
 }
 document.querySelector('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b){setView(b.dataset.view)}});

@@ -1,9 +1,34 @@
 import {summarizePlayers} from './history.mjs';
 
+// Optional private metadata on the existing state; no database/schema migration.
+export function validateDorsalReview(state){
+ const review=state.dorsalReview;if(review===undefined)return new Map();
+ if(!review||review.season!==state.season||!Array.isArray(review.assignments))throw Error('Revisión de dorsales incompatible con la temporada');
+ const ids=new Set(state.profiles.map(p=>p.id)),numbers=new Set(),result=new Map();
+ for(const a of review.assignments){
+  if(!a||!ids.has(a.playerId)||result.has(a.playerId)||!Number.isSafeInteger(a.dorsal)||a.dorsal<1||numbers.has(a.dorsal))throw Error('Dorsal confirmado inválido o duplicado');
+  result.set(a.playerId,a.dorsal);numbers.add(a.dorsal)
+ }
+ return result
+}
+export function setSeasonDorsals(state,assignments){
+ if(state.live)throw Error('Finaliza el partido antes de revisar dorsales');
+ const review={season:state.season,assignments:assignments.map(a=>({playerId:a.playerId,dorsal:a.dorsal})).sort((a,b)=>a.playerId.localeCompare(b.playerId))};
+ const next={...state,dorsalReview:review};
+ const confirmed=validateDorsalReview(next),before=seasonDorsals({...state,dorsalReview:undefined});
+ // Do not silently displace an unequivocal inferred assignment. To change it,
+ // explicitly confirm a different number for its owner in the same review.
+ for(const [id,n] of confirmed)for(const [other,p] of before){
+  if(id!==other&&p.dorsal===n&&!confirmed.has(other))throw Error('Dorsal '+n+' reservado; confirma también el dorsal de su propietario');
+ }
+ const old=validateDorsalReview(state);
+ if(old.size===confirmed.size&&[...confirmed].every(([id,n])=>old.get(id)===n))return state;
+ return {...next,revision:state.revision+1}
+}
 // A season assignment is inferred only from consistent, exclusive observations.
 // It never rewrites the shirt recorded on an official or personal match.
 export function seasonDorsals(state){
- const seen=new Map(state.profiles.map(p=>[p.id,new Set()])),owners=new Map();
+ const seen=new Map(state.profiles.map(p=>[p.id,new Set()])),owners=new Map(),confirmed=validateDorsalReview(state),reserved=new Map([...confirmed].map(([id,n])=>[n,id]));
  for(const m of state.matches)for(const r of m.participation){
   if(!seen.has(r.playerId)||!Number.isInteger(r.dorsal)||r.dorsal<1)continue;
   seen.get(r.playerId).add(r.dorsal);
@@ -12,8 +37,9 @@ export function seasonDorsals(state){
  }
  return new Map([...seen].map(([id,set])=>{
   const observed=[...set].sort((a,b)=>a-b),shared=observed.filter(n=>owners.get(n).size>1);
-  const status=observed.length===0?'unknown':observed.length===1&&!shared.length?'fixed':'conflict';
-  return [id,{dorsal:status==='fixed'?observed[0]:null,status,observed,shared}]
+  const manual=confirmed.get(id),blocked=observed.some(n=>reserved.has(n)&&reserved.get(n)!==id);
+  const status=manual!==undefined?'fixed':observed.length===0?'unknown':observed.length===1&&!shared.length&&!blocked?'fixed':'conflict';
+  return [id,{dorsal:manual??(status==='fixed'?observed[0]:null),status,observed,shared,confirmed:manual!==undefined,discrepancy:manual!==undefined&&(observed.some(n=>n!==manual)||shared.length>0)}]
  }))
 }
 export function dorsalIssues(state,batch){
@@ -21,9 +47,9 @@ export function dorsalIssues(state,batch){
  for(const p of batch.profiles)if(!existing.has(p.id))existing.set(p.id,p);
  const rounds=new Map(state.matches.map(m=>[m.round,m]));
  for(const m of batch.matches)if(!rounds.has(m.round))rounds.set(m.round,m);
- const projection=seasonDorsals({profiles:[...existing.values()],matches:[...rounds.values()]});
+ const projection=seasonDorsals({...state,profiles:[...existing.values()],matches:[...rounds.values()]});
  const used=new Set(batch.matches.flatMap(m=>m.participation.map(p=>p.playerId)));
- return [...projection].filter(([id,p])=>used.has(id)&&p.status==='conflict').map(([id,p])=>({id,name:existing.get(id).name,...p}))
+ return [...projection].filter(([id,p])=>used.has(id)&&(p.status==='conflict'||p.discrepancy)).map(([id,p])=>({id,name:existing.get(id).name,...p}))
 }
 // Display only; preserve original spelling and stable IDs. No abbreviation loses a compound surname.
 export function displayName(name){
@@ -47,7 +73,7 @@ export function participationStats(state,collective,from=1,to=Infinity){
   const knownMinutes=knownRows.reduce((n,r)=>n+r.minutes,0);
   const complete=rows.length>0&&knownRows.length===rows.length;
   const shirt=shirts.get(s.id);
-  return {...s,rows,possible,knownRows:knownRows.length,knownMinutes,complete,percent:possible&&complete?100*knownMinutes/possible:null,lowerBound:possible&&knownRows.length?100*knownMinutes/possible:null,dorsal:shirt.dorsal,dorsalStatus:shirt.status,observedDorsals:shirt.observed};
+  return {...s,rows,possible,knownRows:knownRows.length,knownMinutes,complete,percent:possible&&complete?100*knownMinutes/possible:null,lowerBound:possible&&knownRows.length?100*knownMinutes/possible:null,dorsal:shirt.dorsal,dorsalStatus:shirt.status,observedDorsals:shirt.observed,dorsalConfirmed:shirt.confirmed,dorsalDiscrepancy:shirt.discrepancy};
  });
 }
 export function heatBand(percent){
