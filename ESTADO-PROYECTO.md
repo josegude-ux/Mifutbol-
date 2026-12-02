@@ -172,3 +172,6 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP051 — Corrección del banco de pruebas de transición
 - Run 46973467182: transición se detuvo en ambos motores por EvalError CSP en wait_for_function de Playwright, antes de ejercer la actualización. Se sustituye espera basada en cadena por sondeo de page.evaluate con función explícita y timeout, sin modificar CSP ni código de aplicación. Se refuerza comprobación visual CP040 pendiente. Nueva ejecución requerida; no publicar.
+
+## CP052 — Simulación de partido nominal en transición
+- WebKit run 46973887083: CP040→CP046 y snapshot exacto PASS; recuperación bloquea live y conserva su snapshot y marcador; cierre de partido ficticio rechazado correctamente por duración nominal insuficiente. Se corrige únicamente el escenario de prueba mediante controles reales Corregir reloj, Descanso, Segunda parte y Finalizar, sin alterar motor ni datos. No publicar.

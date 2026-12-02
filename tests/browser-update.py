@@ -93,6 +93,11 @@ with sync_playwright() as pw:
  assert snapshot(page)==live
  enable(page);page.locator('#nav').get_by_role('button',name='Directo',exact=True).click()
  expect(page.locator('.score-line')).to_contain_text('1 – 0')
+ # Complete a nominal match via the existing clock correction, not by altering IndexedDB.
+ page.once('dialog',lambda d:d.accept('2700'));page.get_by_role('button',name='Corregir reloj').click()
+ page.get_by_role('button',name='Descanso',exact=True).click()
+ page.get_by_role('button',name='Segunda parte',exact=True).click()
+ page.once('dialog',lambda d:d.accept('5400'));page.get_by_role('button',name='Corregir reloj').click()
  page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='Finalizar reloj').click()
  page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='Confirmar partido en historial').click()
  expect(page.locator('#status')).to_contain_text('Partido guardado en historial')
