@@ -19,6 +19,7 @@ try:
     if engine not in ('chromium','webkit'): raise ValueError('Motor no admitido')
     with sync_playwright() as pw:
         browser=getattr(pw,engine).launch()
+        print('BROWSER VERSION:',engine,browser.version,flush=True)
         ctx=browser.new_context()
         page=ctx.new_page()
         page.on('pageerror',lambda e: print('PAGE ERROR:', e,flush=True))
@@ -85,6 +86,7 @@ try:
         page.get_by_role('button',name='Más',exact=True).click()
         page.get_by_role('button',name='Habilitar edición local').click()
         pdf=make_acta(base['team'])
+        print('BROWSER FEATURES:',page.evaluate("()=>({iterator:typeof Iterator, mapInsert:typeof Map.prototype.getOrInsertComputed, promiseResolvers:typeof Promise.withResolvers, typedHex:typeof Uint8Array.prototype.toHex, transfer:typeof ArrayBuffer.prototype.transferToFixedLength, ua:navigator.userAgent})"),flush=True)
         page.get_by_label('Selecciona actas PDF').set_input_files({'name':'synthetic.pdf','mimeType':'application/pdf','buffer':pdf})
         page.get_by_role('button',name='Leer PDFs seleccionados').click()
         try:
@@ -92,7 +94,7 @@ try:
         except AssertionError:
             print('SYNTHETIC PDF UI:',page.locator('main').inner_text(),flush=True)
             try:
-                extracted=page.evaluate("""async b64=>{const {pdfPages}=await import('./src/pdf-rffm.mjs');const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));return await pdfPages(new File([bytes],'synthetic.pdf',{type:'application/pdf'}))}""",base64.b64encode(pdf).decode('ascii'))
+                extracted=page.evaluate("""async b64=>{const {pdfPages}=await import('./src/pdf-rffm.mjs');const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));try{return {pages:await pdfPages(new File([bytes],'synthetic.pdf',{type:'application/pdf'}))}}catch(e){return {message:e.message,stack:e.stack,cause:e.cause?.stack??String(e.cause??'')}}}""",base64.b64encode(pdf).decode('ascii'))
                 print('SYNTHETIC PDF COORDINATES:',json.dumps(extracted,ensure_ascii=False),flush=True)
             except Exception as error:
                 print('SYNTHETIC PDF EXTRACTION ERROR:',str(error),flush=True)

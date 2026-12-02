@@ -132,21 +132,21 @@ export async function pdfPages(file){
  const lib=await import("../vendor/pdfjs/pdf.min.mjs");
  lib.GlobalWorkerOptions.workerSrc=new URL("../vendor/pdfjs/pdf.worker.min.mjs",import.meta.url).href;
  const task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,disableFontFace:false});
- let doc;try{doc=await task.promise;
+ let doc,stage="carga";try{doc=await task.promise;
   if(doc.numPages>80)throw Error("PDF supera 80 páginas");
   const pages=[];
   for(let i=1;i<=doc.numPages;i++){
-   const page=await doc.getPage(i),v=page.getViewport({scale:1}),tc=await page.getTextContent();
+   stage='página '+i+' / texto';const page=await doc.getPage(i),v=page.getViewport({scale:1}),tc=await page.getTextContent();
    const sx=595.2756/v.width,sy=841.8898/v.height;
    const items=tc.items.filter(t=>typeof t.str==="string"&&t.str.trim()).map(t=>{const m=lib.Util.transform(v.transform,t.transform);return {text:t.str,x:m[4]*sx,X:(m[4]+t.width)*sx,y:(m[5]-t.height/2)*sy}});
    let rules=[],cards=[];
    if(items.some(x=>/^\d{1,2}$/.test(x.text.trim())&&(x.x<65||x.x>530))){
-    const scale=1.5, vp=page.getViewport({scale}),canvas=document.createElement("canvas");canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
+    stage="página "+i+" / render";const scale=1.5, vp=page.getViewport({scale}),canvas=document.createElement("canvas");canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
     const ctx=canvas.getContext("2d",{willReadFrequently:true});await page.render({canvasContext:ctx,viewport:vp}).promise;
     ({rules,cards}=scanPagePixels(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));canvas.width=0;canvas.height=0;
    }
-   pages.push({items,rules,cards});page.cleanup();
+   stage="página "+i+" / limpieza";pages.push({items,rules,cards});page.cleanup();
   }
   return pages;
- }finally{await task.destroy()}
+ }catch(error){throw new Error("PDF.js: "+stage+" — "+(error?.message??"error de lectura"),{cause:error})}finally{await task.destroy()}
 }
