@@ -69,7 +69,7 @@ try:
    assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-import-cp059");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-colors-cp063");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
@@ -84,6 +84,20 @@ try:
     check_layout('Alineación')
     page.screenshot(path=str(out/(engine+'-alineacion.png')),full_page=True)
     page.get_by_role('button',name='Volver a partidos').click()
+   if view=='Plantilla':
+    # Whole-season projection contains twelve collective-only rounds plus one local round.
+    # Known lower-bound minutes must be colored despite incomplete coverage.
+    row=page.locator('.featured-row')
+    expect(row.locator('.bar-percent')).to_contain_text('≥')
+    expect(row.locator('.participation-bar.low')).to_be_visible()
+    expect(row.locator('.heat-value.low')).to_have_css('color','rgb(227, 76, 82)')
+    expect(row).to_contain_text('mínimo confirmado')
+    row.click()
+    expect(page.get_by_text('Participación comparada',exact=True)).to_be_visible()
+    expect(page.get_by_text('mínimo confirmado; cobertura incompleta.',exact=False)).to_be_visible()
+    expect(page.locator('section').filter(has=page.get_by_role('heading',name='Participación comparada',exact=True)).locator('progress.low')).to_be_visible()
+    page.get_by_role('button',name='Volver a plantilla',exact=True).click()
+    print(engine,'PASS CP063: partial known lower bound colored in roster and profile, uncertainty retained',flush=True)
    if view=='Estadísticas':
     page.get_by_role('button',name='Intervalo').click()
     page.get_by_label('Desde jornada').fill('13')

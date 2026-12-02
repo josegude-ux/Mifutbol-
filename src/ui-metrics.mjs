@@ -23,6 +23,8 @@ export function heatBand(percent){
  if(percent===null||!Number.isFinite(percent))return 'unknown';
  return percent<=20?'low':percent<=40?'low-mid':percent<=60?'mid':percent<=80?'mid-high':'high';
 }
+// Color reflects the known lower bound when coverage is incomplete, never an invented exact percentage.
+export function participationBand(p){return heatBand(p.percent??p.lowerBound)}
 export function metricValue(p,metric){
  if(metric==='minutes')return p.knownRows?p.knownMinutes:null;
  if(metric==='played'||metric==='starts')return p.rows.some(r=>r.played!==null)?p[metric]:null;

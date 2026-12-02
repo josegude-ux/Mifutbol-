@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {participationStats,heatBand,sortPlayers} from '../src/ui-metrics.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {participationStats,heatBand,participationBand,sortPlayers} from '../src/ui-metrics.mjs';
 const a={id:'a',name:'Demo A'},b={id:'b',name:'Demo B'},c={id:'c',name:'Demo C'};
 const row=(p,d,minutes)=>({playerId:p.id,dorsal:d,starter:minutes===90,played:minutes>0,minutes,goals:0,assists:null,yellow:0,redRecorded:0});
 const match=(round,duration,participation)=>({round,duration,participation});
@@ -8,3 +8,5 @@ test('coverage and denominators distinguish missing vs zero',()=>{const [x,y,z]=
 test('interval with complete coverage and variable durations',()=>{const [x,y,z]=participationStats(state,collective,1,2);assert.equal(x.possible,170);assert.equal(x.percent,130/170*100);assert.equal(y.percent,0);assert.equal(z.percent,null);assert.equal(heatBand(y.percent),'low');assert.equal(heatBand(z.percent),'unknown')});
 test('heat thresholds and null sort last',()=>{assert.deepEqual([0,20,40,60,80,100,null].map(heatBand),['low','low','low-mid','mid','mid-high','high','unknown']);assert.deepEqual(sortPlayers(participationStats(state,collective),'minutes').map(x=>x.id),['a','b','c'])});
 test('projection does not mutate input',()=>{const before=JSON.stringify(state);participationStats(state,collective,2,2);assert.equal(JSON.stringify(state),before)});
+
+test('partial known minutes use the lower-bound band without changing coverage or exact percentage',()=>{const [x,y,z]=participationStats(state,collective);assert.equal(x.percent,null);assert.equal(x.lowerBound,50);assert.equal(participationBand(x),'mid');assert.equal(participationBand(y),'low');assert.equal(participationBand(z),'unknown');assert.deepEqual([85,79,58,32,15].map(lowerBound=>participationBand({percent:null,lowerBound})),['high','mid-high','mid','low-mid','low']);assert.equal(participationBand({percent:0,lowerBound:0}),'low');assert.equal(participationBand({percent:90,lowerBound:90}),'high')});
