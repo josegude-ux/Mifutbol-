@@ -41,7 +41,7 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
      if(!ms.length)fail("tarjeta sin minuto");
      cards.push({type:c.type,...minuteLiteral(ms[0].text)})
     }
-    players.push({dorsal:Number(n.text),name,starter,cards});
+    players.push({dorsal:Number(n.text),name,starter,cards,incidentMinutes:row.map(x=>minuteLiteral(x.text)).filter(Boolean).map(x=>x.minute)});
    }
   }
   return players
@@ -69,13 +69,13 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
    scoreRows.push({score:x.text.split("-").map(Number),name,...minuteLiteral(raw.text)})
   }
  }
- let previous=[0,0],goals=new Map(),unmatched=false;
+ let previous=[0,0],goals=new Map(),goalMinutes=new Map(),unmatched=false;
  for(const g of scoreRows){
   const dx=g.score[0]-previous[0],dy=g.score[1]-previous[1];
   if(dx<0||dy<0||dx+dy!==1)fail("secuencia de goles no válida");
   if((right?dy:dx)===1){
    const scorer=players.find(p=>p.name===g.name);
-   if(!scorer)unmatched=true;else goals.set(scorer.playerId,(goals.get(scorer.playerId)??0)+1)
+   if(!scorer)unmatched=true;else {goals.set(scorer.playerId,(goals.get(scorer.playerId)??0)+1);goalMinutes.set(scorer.playerId,[...(goalMinutes.get(scorer.playerId)??[]),g.minute])}
   }
   previous=g.score
  }
@@ -89,12 +89,19 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
  for(const p of players){for(const c of p.cards.filter(c=>c.type==="red"))events.push({id:"red-"+p.playerId+"-"+c.minute,type:"dismissal",minute:c.minute,order:events.length,player:p.playerId});
   if(p.cards.filter(c=>c.type==="yellow").length>1)warnings.push({kind:"double-yellow-review",dorsal:p.dorsal,minutes:p.cards.filter(c=>c.type==="yellow").map(c=>c.minute),affectsMinutes:true});
  }
+ for(const p of players){
+  const remaining=p.incidentMinutes.slice();
+  for(const m of [...p.cards.map(c=>c.minute),...(goalMinutes.get(p.playerId)??[])]){
+   const i=remaining.indexOf(m);if(i>=0)remaining.splice(i,1)
+  }
+  if(remaining.length)warnings.push({kind:"unclassified-incidents",dorsal:p.dorsal,minutes:remaining,affectsMinutes:true})
+ }
  if(unmatched)warnings.push({kind:"unmatched-goal"});
  const duration=config.duration??90;
  const calculated=minutesForMatch({duration,players:players.map(p=>p.playerId),starters:players.filter(p=>p.starter).map(p=>p.playerId),lineupComplete:true,participationComplete:true,events});
  if(calculated.status!=="estimated")fail("cambios o expulsiones incompatibles");
  const gf=previous[right?1:0],ga=previous[right?0:1];
- const participation=players.map(p=>({playerId:p.playerId,dorsal:p.dorsal,starter:p.starter,played:p.starter||subs.some(s=>s.in===p.dorsal),minutes:warnings.some(w=>w.dorsal===p.dorsal&&w.affectsMinutes)?null:calculated.minutes[p.playerId],goals:unmatched?null:goals.get(p.playerId)??0,assists:null,yellow:p.cards.filter(c=>c.type==="yellow").length,redRecorded:warnings.some(w=>w.dorsal===p.dorsal)?null:p.cards.filter(c=>c.type==="red").length,cards:p.cards}));
+ const participation=players.map(p=>({playerId:p.playerId,dorsal:p.dorsal,starter:p.starter,played:p.starter||subs.some(s=>s.in===p.dorsal),minutes:warnings.some(w=>w.dorsal===p.dorsal&&w.affectsMinutes)?null:calculated.minutes[p.playerId],goals:unmatched?null:goals.get(p.playerId)??0,assists:null,yellow:warnings.some(w=>w.dorsal===p.dorsal&&w.kind==="unclassified-incidents")?null:p.cards.filter(c=>c.type==="yellow").length,redRecorded:warnings.some(w=>w.dorsal===p.dorsal)?null:p.cards.filter(c=>c.type==="red").length,cards:p.cards}));
  return {schemaVersion:1,team:config.team,season:config.season,profiles,matches:[{round:Number(round[1]),date:date[3]+"-"+date[2]+"-"+date[1],venue:right?"away":"home",opponent:config.opponent??(opponentHeader||null),gf,ga,duration,source:"RFFM PDF pendiente de revisión",participation,substitutions:subs,warnings,minutesStatus:warnings.length?"review":"estimated",candidateTotalMinutes:calculated.total,expectedMinutesWithExplicitReds:calculated.expected}]}
 }
 
