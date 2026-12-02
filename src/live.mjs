@@ -2,7 +2,7 @@ export function createLive(input,profiles,existingRounds){
  const {round,date,opponent,venue,partMinutes,roster}=input;
  if(!Number.isInteger(round)||round<1||existingRounds.includes(round)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||typeof opponent!=="string"||!opponent.trim()||!["home","away"].includes(venue)||!Number.isInteger(partMinutes)||partMinutes<1||partMinutes>90||!Array.isArray(roster))throw Error("Datos de partido incorrectos o jornada existente");
  const ids=new Set(),shirts=new Set(),known=new Set(profiles.map(p=>p.id));
- for(const p of roster){if(!known.has(p.playerId)||ids.has(p.playerId)||!Number.isInteger(p.dorsal)||p.dorsal<1||shirts.has(p.dorsal)||typeof p.starter!=="boolean")throw Error("Convocatoria inválida");ids.add(p.playerId);shirts.add(p.dorsal)}
+ for(const p of roster){if((!known.has(p.playerId)&&!(p.unidentified===true&&p.playerId==='pending-dorsal:'+round+':'+p.dorsal))||ids.has(p.playerId)||!Number.isInteger(p.dorsal)||p.dorsal<1||shirts.has(p.dorsal)||typeof p.starter!=="boolean")throw Error("Convocatoria inválida");ids.add(p.playerId);shirts.add(p.dorsal)}
  if(roster.filter(p=>p.starter).length!==11)throw Error("Selecciona once titulares");
  return {round,date,opponent:opponent.trim(),venue,partMinutes,roster:roster.map(p=>({...p})),clock:{phase:"first",running:false,startedAt:null,accumulated:0},events:[],audit:[]};
 }
