@@ -7,7 +7,11 @@ export function minuteLiteral(text){const m=String(text).match(/^\(?(\d+)(?:\+(\
 export function parseRffmPages(pages,config,minutesForMatch,makeId){
  const fail=s=>{throw Error("Acta requiere revisión: "+s)};
  if(pages.length<2)fail("documento incompleto");
- const all=pages.map(p=>({...p,items:uniqueSpans(p.items)})),header=all[0].items;
+ const first=uniqueSpans(pages[0].items),heading=first.find(x=>normalizeName(x.text)==="TITULARES");
+ const offset=heading&&heading.x>=48&&heading.x<=62?heading.x-32:0;
+ const factor=offset?(595.2756-64)/(595.2756-64-2*offset):1;
+ const xform=x=>297.6378+(x-297.6378)*factor;
+ const all=pages.map(p=>({...p,items:uniqueSpans(p.items).map(x=>({...x,x:xform(x.x),X:xform(x.X)})),cards:(p.cards??[]).map(c=>({...c,x:xform(c.x),X:xform(c.X)}))})),header=all[0].items;
  const joined=header.map(x=>x.text).join(" "),season=joined.match(/TEMPORADA\s+(\d{4})\s*[-/]\s*(\d{4})/i),round=joined.match(/JORNADA\s+(\d+)/i),date=joined.match(/(\d{2})-(\d{2})-(\d{4})/);
  if(!season||!round||!date||season[1]+"/"+season[2]!==config.season)fail("temporada/jornada/fecha no reconocidas");
  const canonTeam=s=>normalizeName(s).replace(/[^A-Z0-9]/g,"");
@@ -20,6 +24,7 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
  if(starterAt<0||benchAt<=starterAt||subAt<=benchAt||goalAt<subAt)fail("secciones no reconocidas");
  const center=x=>(x.x+x.X)/2;
  const own=x=>right?x.x>300:x.X<295;
+ const ownCard=c=>right?c.x>=297:c.X<=298;
  const shirt=x=>/^\d{1,2}$/.test(x.text)&&(right?x.x>530:x.X<65);
  function roster(start,end,starter){
   const players=[];
@@ -36,7 +41,7 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
     const name=normalizeName(parts.map(x=>x.text).join(" "));
     if(!name.includes(",")||name.length<5)fail("nombre incompleto");
     const cards=[];
-    for(const c of (p.cards??[]).filter(c=>c.y>lo&&c.y<hi&&own(c))){
+    for(const c of (p.cards??[]).filter(c=>c.y>lo&&c.y<hi&&ownCard(c))){
      const ms=row.filter(x=>minuteLiteral(x.text)&&x.y>=c.Y-4&&center(x)>=c.x-12&&center(x)<=c.X+12).sort((a,b)=>Math.abs(center(a)-center(c))-Math.abs(center(b)-center(c)));
      if(!ms.length)fail("tarjeta sin minuto");
      cards.push({type:c.type,...minuteLiteral(ms[0].text)})
@@ -96,6 +101,13 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
   }
   if(remaining.length)warnings.push({kind:"unclassified-incidents",dorsal:p.dorsal,minutes:remaining,affectsMinutes:true})
  }
+ for(const w of warnings){
+  if(!w.affectsMinutes)continue;
+  const p=byDorsal.get(w.dorsal);const entered=p.starter||subs.some(s=>s.in===p.dorsal);
+  const exit=subs.find(s=>s.out===p.dorsal)?.minute;
+  const possible=w.kind==="double-yellow-review"?Math.max(...w.minutes):Math.min(...w.minutes);
+  if(!entered||Number.isFinite(exit)&&exit<possible)w.affectsMinutes=false;
+ }
  if(unmatched)warnings.push({kind:"unmatched-goal"});
  const duration=config.duration??90;
  const calculated=minutesForMatch({duration,players:players.map(p=>p.playerId),starters:players.filter(p=>p.starter).map(p=>p.playerId),lineupComplete:true,participationComplete:true,events});
@@ -123,7 +135,7 @@ export function scanPagePixels(data,width,height){
   for(let x=minX;x<=maxX;x++){const c=x===maxX?null:tone(x,y);if(c!==last){if(last&&x-start>12*scaleX)runs.push({x:start,X:x,type:last});start=x;last=c}}
   for(const r of runs){const prior=active.find(c=>c.type===r.type&&Math.abs(c.X-r.X)<12*scaleX&&Math.abs(c.x-r.x)<12*scaleX&&y-c.Y<=4);if(prior){prior.Y=y;prior.x=Math.min(prior.x,r.x);prior.X=Math.max(prior.X,r.X)}else active.push({...r,y,Y:y})}
  }
- for(const c of active)if(c.Y-c.y>8*scaleY&&c.Y-c.y<60*scaleY&&c.X-c.x<150*scaleX)cards.push({type:c.type,x:c.x/scaleX,X:c.X/scaleX,y:c.y/scaleY,Y:c.Y/scaleY});
+ for(const c of active)if(c.Y-c.y>8*scaleY&&c.Y-c.y<60*scaleY&&c.X-c.x<220*scaleX)cards.push({type:c.type,x:c.x/scaleX,X:c.X/scaleX,y:c.y/scaleY,Y:c.Y/scaleY});
  return {rules,cards}
 }
 
@@ -140,7 +152,7 @@ export async function pdfPages(file){
    const sx=595.2756/v.width,sy=841.8898/v.height;
    const items=tc.items.filter(t=>typeof t.str==="string"&&t.str.trim()).map(t=>{const m=lib.Util.transform(v.transform,t.transform);return {text:t.str,x:m[4]*sx,X:(m[4]+t.width)*sx,y:(m[5]-t.height/2)*sy}});
    let rules=[],cards=[];
-   if(items.some(x=>/^\d{1,2}$/.test(x.text.trim())&&(x.x<65||x.x>530))){
+   if(items.some(x=>/^\d{1,2}$/.test(x.text.trim())&&(x.x<85||x.x>510))){
     stage="página "+i+" / render";const scale=1.5, vp=page.getViewport({scale}),canvas=document.createElement("canvas");canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
     const ctx=canvas.getContext("2d",{willReadFrequently:true});await page.render({canvasContext:ctx,viewport:vp}).promise;
     ({rules,cards}=scanPagePixels(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height));canvas.width=0;canvas.height=0;

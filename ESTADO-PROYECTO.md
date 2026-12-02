@@ -87,3 +87,8 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP027 — Corrección de versión CI
 - Run 46927635709 (CP026): Node PASS; ambos jobs browser bloqueados en pip, `playwright==1.56.1` no existe en el índice Python aunque sí sea la referencia npm. El log lista 1.56.0 disponible. Se fija 1.56.0 para el runner Python, sin cambiar aplicación ni pruebas. Nueva ejecución requerida; no se atribuye el fallo a la PWA.
+
+## CP028 — Geometría real del acta RFFM y regresiones
+- Diagnóstico privado sobre 13 copias originales con PyMuPDF (coordenadas y raster local a 1.5x) y réplica local del parser JS, contrastado con CP020: antes de corregir, 12 actas modernas conciliaban participantes, cambios, goles e identidad, pero 10 presentaban avisos disciplinarios adicionales; copia antigua J1 rechazada por márgenes. Se identifica ancho real de bloques de tarjeta ~193 pt frente al límite 150, borde de bloque x=296 y margen antiguo de 23 pt.
+- Ajustes: ancho máximo 220 pt, tolerancia de borde centrada, normalización horizontal de margen antiguo, raster de dorsales desplazados; segunda amarilla posterior a salida documentada no invalida minutos, no presupone expulsión. Repetición diagnóstica privada: 13/13 copias, 12 únicas, 214 convocatorias, 81 cambios, 23 goles, sin discrepancias en minutos/goles/amarillas/rojas frente a histórico CP020; 4 casos pendientes preservados, 3 minutos desconocidos. No es lectura PDF.js real ni sustituye homologación iPhone. No se suben archivos ni coordenadas privadas.
+- Pruebas sintéticas: 9/9 auxiliares PDF y 23/23 integración (5 nuevas comprobaciones de lógica PASS, acumulado 126), pendientes de CI en el nuevo HEAD. Chromium 141 PASS en run 46927797919 antes de estos cambios. Main intacto.

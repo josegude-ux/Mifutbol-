@@ -43,6 +43,13 @@ function integrationTests({domain,history,live,backup,pdfApi}){
  t("unrecognized team rejected",()=>bad(()=>parse(pages,{...cfg,team:"Other CF"})));
  const badScore=pages.map((p,i)=>i===0?{...p,items:p.items.map(x=>x.text==="1 - 0"?{...x,text:"2 - 0"}:x)}:p);t("score mismatch rejected",()=>bad(()=>parse(badScore)));
  const unknownCard=pages.map((p,i)=>i===1?{...p,cards:[]}:p);t("unclassified incident withheld",()=>{const r=parse(unknownCard).matches[0];return r.participation[1].minutes===null&&r.participation[1].yellow===null&&r.warnings.some(w=>w.kind==="unclassified-incidents")});
+ const margin=23, factor=(595.2756-64)/(595.2756-64-2*margin), inv=x=>297.6378+(x-297.6378)/factor;
+ const narrower=pages.map(p=>({...p,items:p.items.map(x=>({...x,x:inv(x.x),X:inv(x.X)})),cards:(p.cards??[]).map(x=>({...x,x:inv(x.x),X:inv(x.X)}))}));
+ t("narrow page margins",()=>{const r=parse(narrower).matches[0];return r.participation.length===13&&r.substitutions[0].out===1&&r.participation[0].goals===1});
+ const double=(minute)=>pages.map((p,i)=>i===1?{...p,items:[...p.items,span("(30')",164,100,188),span("("+minute+"')",231,110,255)],cards:[...p.cards,{type:"yellow",x:164,X:228,y:80,Y:96},{type:"yellow",x:231,X:296,y:80,Y:106}]}:p);
+ t("adjacent yellow at center edge",()=>{const r=parse(double(80)).matches[0];return r.participation[0].yellow===2&&r.participation[0].cards.length===2});
+ t("second yellow after known exit",()=>{const r=parse(double(80)).matches[0];return r.participation[0].minutes===46&&r.participation[0].redRecorded===null&&r.warnings.some(w=>w.kind==="double-yellow-review"&&!w.affectsMinutes)});
+ t("second yellow before exit remains unknown",()=>{const r=parse(double(40)).matches[0];return r.participation[0].minutes===null&&r.participation[0].redRecorded===null});
  return {passed,failures,total:passed+failures.length}
 }
 const result=integrationTests({domain,history,live,backup,pdfApi});console.log(JSON.stringify(result));if(result.failures.length)process.exitCode=1;

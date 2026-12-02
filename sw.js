@@ -1,4 +1,4 @@
-const CACHE='mi-futbol-shell-cp026';
+const CACHE='mi-futbol-shell-cp028';
 const ASSETS=['./index.html','./manifest.webmanifest','./icons/icon.svg','./src/style.css','./src/app.mjs','./src/domain.mjs','./src/history.mjs','./src/storage.mjs','./src/live.mjs','./src/backup.mjs','./src/maintenance.mjs','./src/pdf-rffm.mjs','./data/temporada-2026-2027.json','./vendor/pdfjs/pdf.min.mjs','./vendor/pdfjs/pdf.worker.min.mjs'];
 const url=p=>new URL(p,self.registration.scope).href;
 const allowed=new Set(ASSETS.map(url));
