@@ -25,3 +25,5 @@ function tests(api){
  return {pass,fail,total:pass+fail.length};
 }
 const result=tests(api); console.log(JSON.stringify(result)); if(result.fail.length)process.exitCode=1;
+
+const official=[{round:1,gf:4,ga:1,opponent:'Demo'}], next={round:2,gf:2,ga:0}; const c=[api.mergeCollective(official,[]).length===1,api.mergeCollective(official,[{round:1,gf:4,ga:1}]).length===1,api.mergeCollective(official,[next]).length===2,api.mergeCollective(official,[next])[1].opponent==='Pendiente de identificar',(()=>{try{api.mergeCollective(official,[{round:1,gf:3,ga:1}]);return false}catch{return true}})()]; console.log('collective',c);if(!c.every(Boolean))process.exitCode=1;

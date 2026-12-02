@@ -49,3 +49,13 @@ export function summarizePlayers(state){
   }
   return [...result.values()];
 }
+
+export function mergeCollective(official,local){
+ const map=new Map(official.map(m=>[m.round,m]));
+ for(const m of local){
+  const old=map.get(m.round);
+  if(old){if(old.gf!==m.gf||old.ga!==m.ga)throw Error("Marcador en conflicto con jornada "+m.round);continue}
+  map.set(m.round,{round:m.round,date:m.date??"—",opponent:m.opponent??"Pendiente de identificar",gf:m.gf,ga:m.ga,venue:m.venue??null,source:"Importación local",status:"final"})
+ }
+ return [...map.values()].sort((a,b)=>a.round-b.round)
+}
