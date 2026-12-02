@@ -181,3 +181,6 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP054 — Diagnóstico reutilizable del banco de pruebas
 - Se corrige el nivel de indentación del diagnóstico de timeout CP053 mediante una función única de prueba. Se mantiene la comprobación real y CSP intacta. Sin cambios de aplicación ni publicación. CI pendiente.
+
+## CP055 — Aislamiento HTTP de transición Chromium
+- CP054 run 46974913355: WebKit transición completa PASS (143799571638), incluyendo bloqueo live y segunda ventana, activación y sucesor ficticio; único fallo restante de su regresión es emulación offline histórica. Chromium (143799571241) CP040→CP046 PASS; en CP046→CP050 el diagnóstico muestra ausencia de waiting/installing y de caché CP050. No se atribuye aún causa a la app. El servidor de pruebas intercambia directorios de checkouts con mtimes no necesariamente monotónicos; se instrumenta y valida el SW por ETag SHA256 del contenido, conservando max-age=600 y registrando si el servidor anterior habría emitido 304 por mtime. Se ejecuta sólo la transición Chromium en workflow aislado, conservando la suite existente. Sin cambios de aplicación ni publicación. Pendiente resultado.

@@ -1,4 +1,4 @@
-import sys,json,pathlib,threading,http.server,urllib.parse,tempfile,shutil,subprocess,time
+import sys,json,pathlib,threading,http.server,urllib.parse,tempfile,shutil,subprocess,time,hashlib,email.utils,datetime,io
 from playwright.sync_api import sync_playwright,expect
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OLD=ROOT/'.upgrade-fixtures/cp040'
@@ -20,6 +20,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
    self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'<html>Outside scope</html>');return
   if active['fail'] and p.endswith(active['fail']):self.send_error(503);return
   super().do_GET()
+ def send_head(self):
+  # Checkouts can have timestamps in reverse release order. Model a content-
+  # validated HTTP response for the worker rather than a false mtime 304.
+  if urllib.parse.urlsplit(self.path).path=='/Mifutbol-/sw.js':
+   p=pathlib.Path(self.translate_path(self.path));b=p.read_bytes()
+   tag='"'+hashlib.sha256(b).hexdigest()+'"'
+   ims=self.headers.get('If-Modified-Since')
+   inm=self.headers.get('If-None-Match')
+   old_mtime_304=False
+   if ims and not inm:
+    try:
+     old_mtime_304=int(p.stat().st_mtime)<=int(email.utils.parsedate_to_datetime(ims).timestamp())
+    except (ValueError,TypeError,OverflowError):pass
+   unchanged=inm==tag
+   print('SW HTTP',json.dumps({'root':active['root'].name,'etag':tag,'ifNoneMatch':inm,'ifModifiedSince':ims,'oldMtimeWould304':old_mtime_304,'response':304 if unchanged else 200}),flush=True)
+   self.send_response(304 if unchanged else 200)
+   self.send_header('ETag',tag)
+   if not unchanged:
+    self.send_header('Content-Type','text/javascript')
+    self.send_header('Content-Length',str(len(b)))
+   self.end_headers()
+   return None if unchanged else io.BytesIO(b)
+  return super().send_head()
  def end_headers(self):
   self.send_header('Cache-Control','public, max-age=600' if self.path.endswith('sw.js') else 'no-store')
   super().end_headers()

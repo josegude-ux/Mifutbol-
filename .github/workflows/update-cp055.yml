@@ -1,0 +1,29 @@
+name: MI FUTBOL LAB - transición Chromium aislada
+on:
+  push:
+    branches: [lab/fase1-20261202]
+    paths: ['tests/browser-update.py', '.github/workflows/update-cp055.yml']
+permissions:
+  contents: read
+jobs:
+  transition:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright/python:v1.56.0-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install playwright==1.56.0
+      - uses: actions/checkout@v4
+        with:
+          ref: d9f8781567157eb6a18bf1a99f8d02a9d3643010
+          path: .upgrade-fixtures/cp040
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b66be10389178e4f2b0d50c961252c5eb0b5ac5d
+          path: .upgrade-fixtures/cp046
+          persist-credentials: false
+      - run: python -m py_compile tests/browser-update.py
+      - run: python tests/browser-update.py chromium

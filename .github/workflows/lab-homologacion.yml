@@ -7,6 +7,8 @@ on:
       - 'docs/**'
       - 'ESTADO-PROYECTO.md'
       - '.github/workflows/webkit-cp033.yml'
+      - '.github/workflows/update-cp055.yml'
+      - 'tests/browser-update.py'
   workflow_dispatch:
 permissions:
   contents: read
