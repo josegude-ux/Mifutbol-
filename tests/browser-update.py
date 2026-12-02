@@ -35,6 +35,11 @@ def wait_until(page,expression,arg=None,timeout=30):
   if page.evaluate(expression,arg):return
   time.sleep(.2)
  raise AssertionError('Condition not reached: '+expression)
+def recovery_ready(page):
+ try:
+  expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
+ except Exception:
+  print('RECOVERY DIAGNOSTIC',page.locator('#recovery-status').inner_text(),page.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {waiting:r?.waiting?.state,installing:r?.installing?.state,active:r?.active?.state,controller:navigator.serviceWorker.controller?.state,cache:await caches.keys()}}"""),flush=True);raise
 with sync_playwright() as pw:
  browser=getattr(pw,engine).launch()
  ctx=browser.new_context()
@@ -85,10 +90,7 @@ with sync_playwright() as pw:
  # New release is served at identical origin, with a stale-cache-compatible recovery URL.
  active['root']=ROOT
  page.goto(url+'actualizar.html')
- try:
-  expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
- except Exception:
-  print('RECOVERY DIAGNOSTIC',page.locator('#recovery-status').inner_text(),page.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {waiting:r?.waiting?.state,installing:r?.installing?.state,active:r?.active?.state,controller:navigator.serviceWorker.controller?.state,cache:await caches.keys()}}"""),flush=True);raise
+ recovery_ready(page)
  page.locator('#recovery-apply').click()
  expect(page.locator('#recovery-status')).to_contain_text('Partido pendiente')
  assert page.evaluate("""async()=>!!(await navigator.serviceWorker.getRegistration()).waiting""")
@@ -108,7 +110,7 @@ with sync_playwright() as pw:
  # A second scoped client must block activation even without a match.
  other=ctx.new_page();other.goto(url)
  expect(other.locator('.hero')).to_be_visible()
- page.goto(url+'actualizar.html');expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
+ page.goto(url+'actualizar.html');recovery_ready(page)
  page.locator('#recovery-apply').click()
  expect(page.locator('#recovery-status')).to_contain_text('Cierra las demás ventanas')
  other.close()
@@ -136,10 +138,7 @@ with sync_playwright() as pw:
   page.get_by_role('button',name='Volver a consulta').click()
   page.once('dialog',lambda d:d.accept())
   page.locator('#update-apply').click()
-  try:
-  expect(page.locator('#recovery-apply')).to_be_enabled(timeout=40000)
- except Exception:
-  print('RECOVERY DIAGNOSTIC',page.locator('#recovery-status').inner_text(),page.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {waiting:r?.waiting?.state,installing:r?.installing?.state,active:r?.active?.state,controller:navigator.serviceWorker.controller?.state,cache:await caches.keys()}}"""),flush=True);raise
+  recovery_ready(page)
   page.locator('#recovery-apply').click()
   expect(page.locator('#app-version')).to_have_text('CP050-TEST',timeout=40000)
   assert snapshot(page)==closed

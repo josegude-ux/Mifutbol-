@@ -178,3 +178,6 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP053 — Comprobación de contenido y diagnóstico de recuperación
 - Run 46974303036 WebKit: la UI histórica sustituye el estado inicial por aviso de actualización pendiente. Se comprueba render real y snapshot en vez de ese mensaje mutable; se añade diagnóstico explícito de estado del SW, cachés y recuperación ante timeout. Sin cambios de aplicación. Chromium anterior: recuperación deshabilitada sin diagnóstico; no se atribuye causa hasta nueva evidencia. No publicar.
+
+## CP054 — Diagnóstico reutilizable del banco de pruebas
+- Se corrige el nivel de indentación del diagnóstico de timeout CP053 mediante una función única de prueba. Se mantiene la comprobación real y CSP intacta. Sin cambios de aplicación ni publicación. CI pendiente.
