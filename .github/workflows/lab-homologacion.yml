@@ -3,6 +3,10 @@ on:
   push:
     branches:
       - lab/fase1-20261202
+    paths-ignore:
+      - 'docs/**'
+      - 'ESTADO-PROYECTO.md'
+      - '.github/workflows/webkit-cp033.yml'
   workflow_dispatch:
 permissions:
   contents: read
