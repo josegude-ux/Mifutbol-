@@ -4,7 +4,7 @@
 - Diseño: MI-FUTBOL-CP-DISENO-F1-20261202-007.
 - Actas: MI-FUTBOL-CP-ACTAS-20261202-011 (12 referencias; ninguna incluida en este repositorio).
 - Referencia histórica de MI BOWLING: c4573806b9ac77dde6847b8f1d3468f8c3feebd7; no modificarla ni repetir auditoría.
-- Repositorio público autorizado el 02/12/2026. Solo código y datos sintéticos; nunca datos de jugadores reales. Sin despliegue, publicación de la aplicación ni GitHub Pages.
+- Repositorio público autorizado el 02/12/2026. Se amplía la finalidad a consulta por todos los jugadores del club. El usuario comunica autorización para utilizar actas y datos reales, incluso en GitHub. Se permiten resultados colectivos oficiales; no incorporar actas originales, identificadores ni datos nominales de menores al repositorio público mientras no se delimite y compruebe el alcance de las autorizaciones para difusión abierta. Sin despliegue ni GitHub Pages hasta homologación y autorización específica.
 - Rama de trabajo: lab/fase1-20261202. Main protegido de cambios de LAB.
 
 ## Alcance F1
@@ -20,4 +20,10 @@ PWA independiente, local-first, sin cuentas, servidores ni IA externa. Observado
 1. Motor deportivo puro y pruebas sintéticas. 2. Persistencia y PWA. 3. Pantallas y registro directo. 4. Importador PDF y revisión. 5. Copias y recuperación. 6. Homologación Chromium/WebKit e iPhone físico (18 grupos IMP, 16 LIVE, 14 iPhone). No dar por ejecutada ninguna prueba sin evidencia.
 
 ## Estado inicial
-Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. No se incluyen nombres, equipos reales ni actas originales. No se autoriza modificar MI BOWLING, VISURA, crear MI CORE ni desarrollar otras aplicaciones. No activar alojamiento ni despliegue.
+Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. No se incluyen datos personales ni actas originales. Se admite historial colectivo real separado del motor y de las pruebas sintéticas. No se autoriza modificar MI BOWLING, VISURA, crear MI CORE ni desarrollar otras aplicaciones. No activar alojamiento ni despliegue.
+
+## CP013 — Base colectiva real (02/12/2026)
+- Base anterior: 4c384779a204aefe265a0e7a2a426defe89bae3d; motor deportivo con 21 comprobaciones sintéticas ejecutadas en el entorno de desarrollo, no homologación de navegador.
+- Datos: data/temporada-2026-2027.json, 12 resultados de actas RFFM aportadas. 8 V, 1 E, 3 D; 23 GF, 19 GC; 25 puntos deportivos sin sanciones. Siete comprobaciones agregadas ejecutadas correctamente sobre la base en memoria. No hay clasificación oficial verificada ni registros individuales en esta base.
+- Diseño nuevo: vista colectiva de consulta, registro y corrección reservados al responsable; datos privados locales separados del conjunto compartible. Sin servidor ni cuentas por ahora. Cada jornada se incorporará de forma incremental, con revisión y control de duplicados. Si se requiere compartir datos nominales, definir público destinatario, permisos y mecanismo de acceso antes de publicar.
+- Pendiente: IndexedDB, pantallas, importador PDF, estadísticas individuales, copias, pruebas Chromium/WebKit e iPhone físico. No se publica ni despliega la PWA.

@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "team": "AD Torrejón CF D",
+  "season": "2026/2027",
+  "competition": "Preferente Juvenil",
+  "group": 5,
+  "asOf": "2026-11-28",
+  "scope": "collective",
+  "matches": [
+    {
+      "round": 1,
+      "date": "2026-09-12",
+      "opponent": "Los Olmos",
+      "venue": "home",
+      "gf": 4,
+      "ga": 1,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 2,
+      "date": "2026-09-20",
+      "opponent": "Moratalaz A",
+      "venue": "away",
+      "gf": 0,
+      "ga": 3,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 3,
+      "date": "2026-09-26",
+      "opponent": "San Blas A",
+      "venue": "home",
+      "gf": 3,
+      "ga": 0,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 4,
+      "date": "2026-10-03",
+      "opponent": "Concepción A",
+      "venue": "away",
+      "gf": 1,
+      "ga": 5,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 5,
+      "date": "2026-10-11",
+      "opponent": "Ciudad Los Ángeles A",
+      "venue": "home",
+      "gf": 1,
+      "ga": 3,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 6,
+      "date": "2026-10-18",
+      "opponent": "Sport Villa de Vallecas",
+      "venue": "away",
+      "gf": 2,
+      "ga": 1,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 7,
+      "date": "2026-10-25",
+      "opponent": "EF Arganda B",
+      "venue": "home",
+      "gf": 2,
+      "ga": 1,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 8,
+      "date": "2026-11-01",
+      "opponent": "EF Carabanchel B",
+      "venue": "away",
+      "gf": 2,
+      "ga": 0,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 9,
+      "date": "2026-11-08",
+      "opponent": "Madrid Río - Arganzuela C",
+      "venue": "away",
+      "gf": 1,
+      "ga": 1,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 10,
+      "date": "2026-11-14",
+      "opponent": "Vicálvaro C",
+      "venue": "home",
+      "gf": 3,
+      "ga": 2,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 11,
+      "date": "2026-11-22",
+      "opponent": "Unión Valdebernardo B",
+      "venue": "away",
+      "gf": 3,
+      "ga": 2,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    },
+    {
+      "round": 12,
+      "date": "2026-11-28",
+      "opponent": "Dosa A",
+      "venue": "home",
+      "gf": 1,
+      "ga": 0,
+      "source": "RFFM acta aportada",
+      "status": "final"
+    }
+  ]
+}
