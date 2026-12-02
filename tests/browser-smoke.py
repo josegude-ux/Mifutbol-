@@ -1,0 +1,50 @@
+import sys, json, threading, functools, http.server, pathlib, os
+from playwright.sync_api import sync_playwright, expect
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*args): pass
+server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT)))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+try:
+    engine=sys.argv[1] if len(sys.argv)>1 else 'chromium'
+    if engine not in ('chromium','webkit'): raise ValueError('Motor no admitido')
+    with sync_playwright() as pw:
+        browser=getattr(pw,engine).launch()
+        ctx=browser.new_context()
+        page=ctx.new_page()
+        url='http://127.0.0.1:'+str(server.server_port)+'/index.html'
+        page.goto(url)
+        expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+        base=json.loads((ROOT/'data/temporada-2026-2027.json').read_text())
+        profile={'id':'synthetic-browser','name':'Jugador de prueba ficticio'}
+        batch={'schemaVersion':1,'team':base['team'],'season':base['season'],'profiles':[profile],'matches':[{'round':13,'date':'2026-12-05','opponent':'Rival ficticio','venue':'home','gf':1,'ga':0,'duration':90,'participation':[{'playerId':profile['id'],'dorsal':1,'starter':True,'played':True,'minutes':90,'goals':1,'assists':None,'yellow':0,'redRecorded':0}]}]}
+        def import_batch():
+            page.get_by_role('button',name='Más',exact=True).click()
+            page.get_by_role('button',name='Habilitar edición local').click()
+            page.locator('input[type=file]').last.set_input_files({'name':'synthetic.json','mimeType':'application/json','buffer':json.dumps(batch).encode()})
+        import_batch()
+        expect(page.get_by_text('Nuevas: 1',exact=False)).to_be_visible()
+        page.get_by_role('button',name='Confirmar importación').click()
+        expect(page.locator('#status')).to_contain_text('Importación confirmada')
+        page.reload()
+        page.get_by_role('button',name='Plantilla',exact=True).click()
+        expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
+        page.get_by_role('button',name='Partidos',exact=True).click()
+        expect(page.get_by_text('Rival ficticio',exact=True)).to_be_visible()
+        import_batch()
+        expect(page.get_by_text('Duplicadas: 1',exact=False)).to_be_visible()
+        # Real transactional revision contention using the actual storage module.
+        result=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const a=await m.openDB(),b=await m.openDB();const old=await m.readState(a);const next={...old,revision:old.revision+1};const p=await Promise.allSettled([m.writeState(a,next,old.revision),m.writeState(b,next,old.revision)]);const after=await m.readState(a);a.close();b.close();return p.filter(x=>x.status==='fulfilled').length===1&&after.matches.length===1&&after.revision===old.revision+1}""")
+        assert result, 'Concurrent write protection'
+        page.evaluate("async()=>{await navigator.serviceWorker.ready}")
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        ctx.set_offline(True)
+        page.reload()
+        expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
+        page.get_by_role('button',name='Plantilla',exact=True).click()
+        expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
+        ctx.set_offline(False)
+        browser.close()
+        print(engine, 'PASS: import, reimport, reload, revision conflict, offline reload')
+finally:
+    server.shutdown()
