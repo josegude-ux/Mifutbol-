@@ -71,3 +71,7 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 ## CP023 — Importación y fixture PDF de homologación
 - Identidad de partido compara fecha, condición local/visitante y rival además de estadísticas; orden de claves JSON no provoca duplicados falsos. Cuatro comprobaciones de lógica PASS. Revisión por lotes bloquea confirmación al cambiar archivo, captura selección y revisión inicial, omite copia exacta existente y conserva conflictos. Liberación de recursos PDF.js incluso si falla la carga. Cache CP023.
 - Se añade generador de PDF sintético y prueba browser con lectura real PDF.js, confirmación, persistencia, conflicto de revisión y offline. Preparadas, no ejecutadas aún. No hay actas originales ni datos nominales en el repositorio.
+
+## CP024 — CI real y diagnóstico PDF
+- Workflow limitado a LAB (sin permisos de escritura ni despliegue). Run 46925351597, HEAD 3ee9fbc4d3128551e3c4e948ddd903bc4a2bf134: job logic PASS (8 suites, SHA-256 WebCrypto real y vector conocido). Reejecución de lógica: 121 comprobaciones históricas y nuevas acumuladas. Sintaxis 17 archivos JS PASS.
+- WebKit instaló el motor y superó carga, JSON, recarga y reimportación; FAIL en vista previa del PDF sintético (timeout, sin causa exacta todavía). Chromium seguía instalando dependencias al consultar. Se reordena prueba para comprobar IndexedDB/concurrencia/offline antes de PDF y añade diagnóstico exclusivamente de fixture ficticio, sin datos reales.

@@ -1,4 +1,4 @@
-import sys, json, threading, functools, http.server, pathlib, os
+import sys, json, threading, functools, http.server, pathlib, os, base64
 from playwright.sync_api import sync_playwright, expect
 from synthetic_pdf import make_acta
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -13,6 +13,8 @@ try:
         browser=getattr(pw,engine).launch()
         ctx=browser.new_context()
         page=ctx.new_page()
+        page.on('pageerror',lambda e: print('PAGE ERROR:', e,flush=True))
+        page.on('console',lambda msg: print('CONSOLE:',msg.text,flush=True) if msg.type in ('error','warning') else None)
         url='http://127.0.0.1:'+str(server.server_port)+'/index.html'
         page.goto(url)
         expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
@@ -34,18 +36,8 @@ try:
         expect(page.get_by_text('Rival ficticio',exact=True)).to_be_visible()
         import_batch()
         expect(page.get_by_text('Duplicadas: 1',exact=False)).to_be_visible()
-        # Real PDF.js extraction of an invented six-page acta.
-        pdf=make_acta(base['team'])
-        page.get_by_label('Selecciona actas PDF').set_input_files({'name':'synthetic.pdf','mimeType':'application/pdf','buffer':pdf})
-        page.get_by_role('button',name='Leer PDFs seleccionados').click()
-        expect(page.get_by_text('Listas para revisión: 1',exact=False)).to_be_visible(timeout=30000)
-        page.get_by_label('He revisado los datos de las actas y las incidencias').check()
-        page.get_by_role('button',name='Confirmar nuevas jornadas revisadas').click()
-        expect(page.locator('#status')).to_contain_text('Actas confirmadas')
-        page.get_by_role('button',name='Partidos',exact=True).click()
-        expect(page.get_by_text('Demo rival',exact=True)).to_be_visible()
         # Real transactional revision contention using the actual storage module.
-        result=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const a=await m.openDB(),b=await m.openDB();const old=await m.readState(a);const next={...old,revision:old.revision+1};const p=await Promise.allSettled([m.writeState(a,next,old.revision),m.writeState(b,next,old.revision)]);const after=await m.readState(a);a.close();b.close();return p.filter(x=>x.status==='fulfilled').length===1&&after.matches.length===2&&after.revision===old.revision+1}""")
+        result=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const a=await m.openDB(),b=await m.openDB();const old=await m.readState(a);const next={...old,revision:old.revision+1};const p=await Promise.allSettled([m.writeState(a,next,old.revision),m.writeState(b,next,old.revision)]);const after=await m.readState(a);a.close();b.close();return p.filter(x=>x.status==='fulfilled').length===1&&after.matches.length===1&&after.revision===old.revision+1}""")
         assert result, 'Concurrent write protection'
         page.evaluate("async()=>{await navigator.serviceWorker.ready}")
         page.wait_for_function("navigator.serviceWorker.controller !== null")
@@ -55,7 +47,29 @@ try:
         page.get_by_role('button',name='Plantilla',exact=True).click()
         expect(page.get_by_text('Jugador de prueba ficticio',exact=True)).to_be_visible()
         ctx.set_offline(False)
+        print(engine, 'PASS: JSON, reimport, reload, revision conflict, offline reload',flush=True)
+        # Real PDF.js extraction of an invented six-page acta.
+        page.get_by_role('button',name='Más',exact=True).click()
+        page.get_by_role('button',name='Habilitar edición local').click()
+        pdf=make_acta(base['team'])
+        page.get_by_label('Selecciona actas PDF').set_input_files({'name':'synthetic.pdf','mimeType':'application/pdf','buffer':pdf})
+        page.get_by_role('button',name='Leer PDFs seleccionados').click()
+        try:
+            expect(page.get_by_text('Listas para revisión: 1',exact=False)).to_be_visible(timeout=30000)
+        except AssertionError:
+            print('SYNTHETIC PDF UI:',page.locator('main').inner_text(),flush=True)
+            try:
+                extracted=page.evaluate("""async b64=>{const {pdfPages}=await import('./src/pdf-rffm.mjs');const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));return await pdfPages(new File([bytes],'synthetic.pdf',{type:'application/pdf'}))}""",base64.b64encode(pdf).decode('ascii'))
+                print('SYNTHETIC PDF COORDINATES:',json.dumps(extracted,ensure_ascii=False),flush=True)
+            except Exception as error:
+                print('SYNTHETIC PDF EXTRACTION ERROR:',str(error),flush=True)
+            raise
+        page.get_by_label('He revisado los datos de las actas y las incidencias').check()
+        page.get_by_role('button',name='Confirmar nuevas jornadas revisadas').click()
+        expect(page.locator('#status')).to_contain_text('Actas confirmadas')
+        page.get_by_role('button',name='Partidos',exact=True).click()
+        expect(page.get_by_text('Demo rival',exact=True)).to_be_visible()
         browser.close()
-        print(engine, 'PASS: JSON, PDF.js fixture, reimport, reload, revision conflict, offline reload')
+        print(engine, 'PASS: PDF.js fixture',flush=True)
 finally:
     server.shutdown()
