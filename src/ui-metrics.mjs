@@ -93,3 +93,29 @@ export function sortPlayers(players,metric){
  if(metric==='dorsal')return [...players].sort((a,b)=>(a.dorsal??Infinity)-(b.dorsal??Infinity)||a.name.localeCompare(b.name,'es'));
  return [...players].sort((a,b)=>(metricValue(b,metric)??-1)-(metricValue(a,metric)??-1)||a.name.localeCompare(b.name,'es'));
 }
+
+
+// CP070: suggestions are read-only; only official actas count, not personal guesses.
+export function dorsalCandidates(state){
+ const confirmed=validateDorsalReview(state),profiles=new Map(state.profiles.map(p=>[p.id,p])),byNumber=new Map();
+ for(const m of state.matches){
+  if(!/^RFFM\b/i.test(m.source??''))continue;
+  const seen=new Set();
+  for(const p of m.participation){
+   if(!profiles.has(p.playerId)||!Number.isSafeInteger(p.dorsal)||p.dorsal<1)continue;
+   const key=JSON.stringify([p.dorsal,p.playerId]);if(seen.has(key))continue;seen.add(key);
+   if(!byNumber.has(p.dorsal))byNumber.set(p.dorsal,new Map());
+   const bucket=byNumber.get(p.dorsal),old=bucket.get(p.playerId)??{playerId:p.playerId,count:0,lastRound:0};
+   bucket.set(p.playerId,{...old,count:old.count+1,lastRound:Math.max(old.lastRound,m.round)});
+  }
+ }
+ for(const [id,n] of confirmed){
+  if(!byNumber.has(n))byNumber.set(n,new Map());
+  if(!byNumber.get(n).has(id))byNumber.get(n).set(id,{playerId:id,count:0,lastRound:0});
+ }
+ const reserved=new Map([...confirmed].map(([id,n])=>[n,id]));
+ return new Map([...byNumber].sort(([a],[b])=>a-b).map(([n,bucket])=>{
+  const options=[...bucket.values()].map(p=>({...p,name:profiles.get(p.playerId).name,confirmed:confirmed.get(p.playerId)===n,eligible:(!confirmed.has(p.playerId)||confirmed.get(p.playerId)===n)&&(!reserved.has(n)||reserved.get(n)===p.playerId)})).sort((a,b)=>Number(b.confirmed)-Number(a.confirmed)||b.count-a.count||b.lastRound-a.lastRound||a.playerId.localeCompare(b.playerId));
+  return [n,{options,suggested:options.find(p=>p.eligible)?.playerId??null}];
+ }));
+}
