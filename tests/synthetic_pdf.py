@@ -25,7 +25,7 @@ def make_acta(team,round_no=14):
         if incidents:
             tx("(10')",86,90)
             c.setFillColorRGB(1,.60,0)
-            c.rect(85,H-148,70,18,stroke=0,fill=1)
+            c.rect(85,H-148,193,18,stroke=0,fill=1)
             tx("(30')",86,155)
         c.showPage()
     tx('TEMPORADA 2026-2027 - PREFERENTE JUVENIL',80,385)

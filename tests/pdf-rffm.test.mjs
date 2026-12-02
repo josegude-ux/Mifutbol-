@@ -18,3 +18,15 @@ function pdfTests(api){
  return {passed:checks.filter(Boolean).length,total:checks.length,failed:checks.map((v,i)=>v?null:i+1).filter(Boolean)}
 }
 const result=pdfTests(api); console.log(JSON.stringify(result));if(result.failed.length)process.exitCode=1;
+
+async function streamChecks(read){
+ let passed=0,failures=[];
+ async function t(n,f){try{if(!await f())throw Error("assertion failed");passed++}catch(e){failures.push(n+": "+e.message)}}
+ const fake=(chunks)=>{let released=false,cancelled=false,i=0;const reader={read:async()=>i<chunks.length?{done:false,value:chunks[i++]}:{done:true},cancel:async()=>{cancelled=true},releaseLock:()=>{released=true}};return {page:{streamTextContent:()=>({getReader:()=>reader})},flags:()=>({released,cancelled})}};
+ const ok=fake([{items:[{str:"uno"}]},{items:[{str:"dos"},{str:"tres"}]}]);
+ await t("stream reader independent of async iterator",async()=>{const r=await read(ok.page);return r.items.map(i=>i.str).join(",")==="uno,dos,tres"&&ok.flags().released&&!ok.flags().cancelled});
+ const bad=fake([{items:null}]);await t("invalid chunk cancels reader",async()=>{try{await read(bad.page);return false}catch{return bad.flags().cancelled&&bad.flags().released}});
+ const empty=fake([]);await t("empty text stream",async()=>(await read(empty.page)).items.length===0&&empty.flags().released);
+ return {passed,failures,total:passed+failures.length}
+}
+const streamResult=await streamChecks(api.readPdfText);console.log(JSON.stringify(streamResult));if(streamResult.failures.length)process.exitCode=1;

@@ -139,6 +139,17 @@ export function scanPagePixels(data,width,height){
  return {rules,cards}
 }
 
+export async function readPdfText(page){
+ const reader=page.streamTextContent().getReader(),items=[];
+ let complete=false;
+ try{
+  while(true){const {done,value}=await reader.read();if(done){complete=true;break}if(!Array.isArray(value?.items))throw Error("Fragmento de texto PDF inválido");for(const item of value.items)items.push(item)}
+  return {items}
+ }finally{
+  try{if(!complete)await reader.cancel()}finally{reader.releaseLock()}
+ }
+}
+
 export async function pdfPages(file){
  if(!file||file.size>30*1024*1024)throw Error("PDF demasiado grande o ausente");
  const lib=await import("../vendor/pdfjs/pdf.min.mjs");
@@ -148,7 +159,7 @@ export async function pdfPages(file){
   if(doc.numPages>80)throw Error("PDF supera 80 páginas");
   const pages=[];
   for(let i=1;i<=doc.numPages;i++){
-   stage='página '+i+' / texto';const page=await doc.getPage(i),v=page.getViewport({scale:1}),tc=await page.getTextContent();
+   stage='página '+i+' / texto';const page=await doc.getPage(i),v=page.getViewport({scale:1}),tc=await readPdfText(page);
    const sx=595.2756/v.width,sy=841.8898/v.height;
    const items=tc.items.filter(t=>typeof t.str==="string"&&t.str.trim()).map(t=>{const m=lib.Util.transform(v.transform,t.transform);return {text:t.str,x:m[4]*sx,X:(m[4]+t.width)*sx,y:(m[5]-t.height/2)*sy}});
    let rules=[],cards=[];
