@@ -38,7 +38,7 @@ try:
    assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-photo-cp046");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-update-cp050");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)

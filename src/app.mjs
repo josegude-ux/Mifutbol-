@@ -188,11 +188,28 @@ function renderPdfImport(){
  s.append(file,read,log,preview,confirmText,save)
 }
 
-if('serviceWorker'in navigator&&window.isSecureContext){
- navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'all'}).then(reg=>{
-  if(reg.waiting)say('Actualización LAB pendiente; no se fuerza activación.');
- }).catch(()=>say('Modo offline no disponible; conserva una copia privada.'));
+// CP050: updates never reload the match UI automatically. The recovery route is not cached.
+const updateStatus=document.querySelector('#update-status'),updateCheck=document.querySelector('#update-check'),updateApply=document.querySelector('#update-apply');
+let updateRegistration=null,checkingUpdate=false;
+function refreshUpdate(){if(updateRegistration?.waiting){updateStatus.textContent='Nueva versión disponible';updateApply.hidden=false}else if(updateRegistration?.installing){updateStatus.textContent='Descargando versión…';updateApply.hidden=true}else{updateStatus.textContent='Sin actualización pendiente';updateApply.hidden=true}}
+function observeUpdate(reg){if(reg===updateRegistration)return;updateRegistration=reg;const observe=()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>refreshUpdate());refreshUpdate()};reg.addEventListener('updatefound',observe);observe()}
+async function checkUpdate(manual=false){
+ if(checkingUpdate)return;checkingUpdate=true;updateCheck.disabled=true;
+ try{const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});observeUpdate(reg);if(manual||navigator.onLine)await reg.update();refreshUpdate()}
+ catch{updateStatus.textContent='No se pudo comprobar. Se conserva la versión actual.'}
+ finally{checkingUpdate=false;updateCheck.disabled=false}
 }
+updateApply.onclick=async()=>{
+ if(!db||writing||editor||pending||state.live){updateStatus.textContent='Actualización bloqueada: termina y guarda el partido o sal de edición.';return}
+ try{const latest=await readState(db);if(latest?.live||writing||editor||pending||state.live){updateStatus.textContent='Actualización bloqueada: termina y guarda el partido o sal de edición.';return}
+ if(!confirm('¿Abrir actualización? Guarda cualquier edición y cierra las demás ventanas de MI FÚTBOL.'))return;
+ location.assign('./actualizar.html')
+ }catch{updateStatus.textContent='No se pudo comprobar el histórico; actualización bloqueada.'}
+};
+if('serviceWorker'in navigator&&window.isSecureContext){
+ updateCheck.onclick=()=>checkUpdate(true);navigator.serviceWorker.addEventListener('controllerchange',()=>{updateStatus.textContent='Versión disponible. Reabre cuando no haya partido ni edición.';updateApply.hidden=false});
+ checkUpdate();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine)checkUpdate()});window.addEventListener('online',()=>checkUpdate())
+}else{updateCheck.disabled=true;updateApply.hidden=true;updateStatus.textContent='Actualización no disponible en este navegador.'}
 
 function renderProfileAdd(){
  const s=section('Alta manual de jugador');const n=fieldInput('text','','APELLIDOS, NOMBRE');

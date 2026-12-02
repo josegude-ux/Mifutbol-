@@ -44,6 +44,23 @@ jobs:
       - name: UX mobile
         if: always()
         run: python tests/browser-ux.py ${{ matrix.engine }}
+      - name: Checkout actual CP040
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: d9f8781567157eb6a18bf1a99f8d02a9d3643010
+          path: .upgrade-fixtures/cp040
+          persist-credentials: false
+      - name: Checkout actual CP046
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          ref: b66be10389178e4f2b0d50c961252c5eb0b5ac5d
+          path: .upgrade-fixtures/cp046
+          persist-credentials: false
+      - name: PWA version transition
+        if: always()
+        run: python tests/browser-update.py ${{ matrix.engine }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

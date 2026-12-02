@@ -49,3 +49,6 @@ body:not(.sun) .clock{color:#ffb56a;text-shadow:0 0 10px #f67a3550,0 2px 0 #000}
 body:not(.sun) .player-row{background:linear-gradient(130deg,#2c2d33,#1a1b20 76%);border-color:#45434a}
 body:not(.sun) .featured-row{border-color:#f6a05d}
 @media(max-width:360px){body:not(.sun) .stadium-banner::after{width:39px;height:39px;right:5px}}
+
+/* CP050 version controls; preserve compact nav and all match controls. */
+#update-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;width:100%;font-size:11px;color:var(--muted);padding:2px 0}#app-version{font-weight:850;color:var(--accent);white-space:nowrap}#update-status{flex:1;min-width:100px;overflow-wrap:anywhere}#update-bar button{min-height:44px;font-size:11px;padding:4px 8px}#update-bar [hidden]{display:none!important}#recovery-status{font-weight:650;overflow-wrap:anywhere}
