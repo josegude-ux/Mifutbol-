@@ -169,3 +169,6 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP050 — Actualización controlada LAB
 - Desde CP049. Revisados SW y registro exactos CP040/CP046: updateViaCache all, cache-first, espera sin botón. Se implementa indicador CP050, comprobación con updateViaCache none, botón, ruta de recuperación no cacheada, solicitud explícita al SW, verificación de una ventana y lectura readonly de live, sin borrado ni migración. No recarga automática de la app ni skipWaiting automático; activación natural del navegador posible al cerrar clientes, con live persistido. Se preserva esquema y nombre de IndexedDB, todos los archivos de negocio/datos y workflow Pages. Se añade transición real con checkouts exactos CP040/CP046, comparación de históricos, bloqueo de partido y segunda ventana, sucesor ficticio para probar botón. Se preservan suites anteriores. CI pendiente, prohibido publicar.
+
+## CP051 — Corrección del banco de pruebas de transición
+- Run 46973467182: transición se detuvo en ambos motores por EvalError CSP en wait_for_function de Playwright, antes de ejercer la actualización. Se sustituye espera basada en cadena por sondeo de page.evaluate con función explícita y timeout, sin modificar CSP ni código de aplicación. Se refuerza comprobación visual CP040 pendiente. Nueva ejecución requerida; no publicar.

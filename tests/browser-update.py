@@ -1,4 +1,4 @@
-import sys,json,pathlib,threading,http.server,urllib.parse,tempfile,shutil,subprocess
+import sys,json,pathlib,threading,http.server,urllib.parse,tempfile,shutil,subprocess,time
 from playwright.sync_api import sync_playwright,expect
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OLD=ROOT/'.upgrade-fixtures/cp040'
@@ -29,13 +29,19 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 base='http://127.0.0.1:'+str(server.server_port)
 url=base+'/Mifutbol-/'
 engine=sys.argv[1]
+def wait_until(page,expression,arg=None,timeout=30):
+ deadline=time.monotonic()+timeout
+ while time.monotonic()<deadline:
+  if page.evaluate(expression,arg):return
+  time.sleep(.2)
+ raise AssertionError('Condition not reached: '+expression)
 with sync_playwright() as pw:
  browser=getattr(pw,engine).launch()
  ctx=browser.new_context()
  outside=ctx.new_page();outside.goto(base+'/outside.html')
  page=ctx.new_page();page.goto(url)
  expect(page.locator('#status')).to_contain_text('Datos individuales solo en este dispositivo')
- page.wait_for_function('navigator.serviceWorker.controller !== null')
+ wait_until(page,'()=>navigator.serviceWorker.controller !== null')
  # Seed fictitious data using the actual app import.
  coll=json.loads((OLD/'data/temporada-2026-2027.json').read_text())
  profiles=[{'id':f'upgrade-{i}','name':f'Jugador ficticio {i}'} for i in range(1,12)]
@@ -54,11 +60,13 @@ with sync_playwright() as pw:
  active['root']=PHOTO
  # CP040 cannot activate CP046 in-place: exercise real historical waiting lifecycle.
  page.evaluate("""async()=>{const r=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});await r.update()}""")
- page.wait_for_function("""async()=>!!(await navigator.serviceWorker.getRegistration()).waiting""",timeout=30000)
- assert 'stadium.webp' not in page.locator('.hero').evaluate('e=>getComputedStyle(e).backgroundImage') if page.locator('.hero').count() else True
+ wait_until(page,"""async()=>!!(await navigator.serviceWorker.getRegistration()).waiting""")
+ page.locator('#nav').get_by_role('button',name='Inicio',exact=True).click()
+ expect(page.locator('.hero')).to_be_visible()
+ assert page.locator('.stadium-banner').count()==0
  assert snapshot(page)==before
  page.close()
- outside.wait_for_function("""async u=>{const r=await navigator.serviceWorker.getRegistration(u);return r?.active?.state==='activated'&&!r.waiting&&!r.installing}""",arg=url,timeout=30000)
+ wait_until(outside,"""async u=>{const r=await navigator.serviceWorker.getRegistration(u);return r?.active?.state==='activated'&&!r.waiting&&!r.installing}""",arg=url)
  page=ctx.new_page();page.goto(url)
  expect(page.locator('.stadium-banner')).to_be_visible(timeout=30000)
  assert 'stadium.webp' in page.locator('.stadium-banner').evaluate('e=>getComputedStyle(e).backgroundImage')
