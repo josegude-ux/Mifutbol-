@@ -1,0 +1,157 @@
+{
+  "candidate": "b66be10389178e4f2b0d50c961252c5eb0b5ac5d",
+  "authorizedFrom": "9c044456be99a9571f0d438a06bc4d456f9f8e02",
+  "assets": [
+    {
+      "path": "index.html",
+      "gitBlob": "05af66d15b36202b2a21faa4a64b709ee88d805e",
+      "bytes": 3338
+    },
+    {
+      "path": "manifest.webmanifest",
+      "gitBlob": "95e541d3845f3b02210237445d914deba02180d3",
+      "bytes": 350
+    },
+    {
+      "path": "icons/icon.svg",
+      "gitBlob": "b6975156305720cf1eef6a59c87fe89af187051f",
+      "bytes": 372
+    },
+    {
+      "path": "src/style.css",
+      "gitBlob": "57185120ba078f9dea5e11628e656730a16b019c",
+      "bytes": 19541
+    },
+    {
+      "path": "src/app.mjs",
+      "gitBlob": "4d91dcc57ad37c52fa8d3e92fc57660bf735e309",
+      "bytes": 35372
+    },
+    {
+      "path": "src/domain.mjs",
+      "gitBlob": "ff5824f46563dbd3b028a60cbd063edde8524a32",
+      "bytes": 3930
+    },
+    {
+      "path": "src/history.mjs",
+      "gitBlob": "9a83461a412a7ba385ba1102aa4daac294897721",
+      "bytes": 4314
+    },
+    {
+      "path": "src/storage.mjs",
+      "gitBlob": "4b4629bc40457a7b58861a5d2d72cba8c9638baa",
+      "bytes": 1394
+    },
+    {
+      "path": "src/live.mjs",
+      "gitBlob": "06885f1121c0f34ea5fdeddc0f13b05f23d83867",
+      "bytes": 7302
+    },
+    {
+      "path": "src/backup.mjs",
+      "gitBlob": "936f007531ad7181bbf5f66afd44c3286aaf1d26",
+      "bytes": 1505
+    },
+    {
+      "path": "src/maintenance.mjs",
+      "gitBlob": "e68b13fdb7a43ae41c7f44cd802a5efa415f767a",
+      "bytes": 3357
+    },
+    {
+      "path": "src/pdf-rffm.mjs",
+      "gitBlob": "306aba4bfb84cedd3fccc8e71252777173c8c768",
+      "bytes": 13078
+    },
+    {
+      "path": "data/temporada-2026-2027.json",
+      "gitBlob": "e5edf248a1c92d845292004e9a6564d189e2151b",
+      "bytes": 2738
+    },
+    {
+      "path": "vendor/pdfjs/pdf.min.mjs",
+      "gitBlob": "16352967e5499ab28ca5c5caf433509822d2d357",
+      "bytes": 512483
+    },
+    {
+      "path": "vendor/pdfjs/pdf.worker.min.mjs",
+      "gitBlob": "c83df7da98164a3da9f1055a3e758a87df208c65",
+      "bytes": 1312452
+    },
+    {
+      "path": "sw.js",
+      "gitBlob": "090bd316717925abcee8a8dd0838578e49961ed7",
+      "bytes": 1302
+    },
+    {
+      "path": "vendor/pdfjs/LICENSE",
+      "gitBlob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+      "bytes": 10174
+    },
+    {
+      "path": ".nojekyll",
+      "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "bytes": 0
+    },
+    {
+      "path": "src/ui-metrics.mjs",
+      "gitBlob": "04a6ee61b4499a981f0e2be90f7b0d746febead1",
+      "bytes": 2117
+    },
+    {
+      "path": "assets/ball.svg",
+      "gitBlob": "c3afaa77fd3501a98cc3ec35a8541cbe8ac134c3",
+      "bytes": 1121
+    },
+    {
+      "path": "assets/jersey.svg",
+      "gitBlob": "230b293312567b617f510041b3c65cffd03855ce",
+      "bytes": 2165
+    },
+    {
+      "path": "assets/pitch.svg",
+      "gitBlob": "647455944e7e088ec120609a0b598cd358dee742",
+      "bytes": 1505
+    },
+    {
+      "path": "assets/stadium.svg",
+      "gitBlob": "15c7aae1951e24ca4f3b025a16a8267adbbe8c76",
+      "bytes": 4167
+    },
+    {
+      "path": "assets/jersey.webp",
+      "gitBlob": "5ef4c2666000a9ef8085114d40819026ee3436ff",
+      "bytes": 4008
+    },
+    {
+      "path": "assets/stadium.webp",
+      "gitBlob": "4d3823911690199a8469168083022ebc43b5308d",
+      "bytes": 4628
+    }
+  ],
+  "totalBytes": 1952713,
+  "cache": "mi-futbol-shell-lab-photo-cp046",
+  "cacheResources": [
+    "./index.html",
+    "./assets/stadium.svg",
+    "./assets/stadium.webp",
+    "./assets/jersey.webp",
+    "./assets/jersey.svg",
+    "./assets/pitch.svg",
+    "./assets/ball.svg",
+    "./manifest.webmanifest",
+    "./icons/icon.svg",
+    "./src/style.css",
+    "./src/app.mjs",
+    "./src/domain.mjs",
+    "./src/history.mjs",
+    "./src/storage.mjs",
+    "./src/live.mjs",
+    "./src/backup.mjs",
+    "./src/maintenance.mjs",
+    "./src/ui-metrics.mjs",
+    "./src/pdf-rffm.mjs",
+    "./data/temporada-2026-2027.json",
+    "./vendor/pdfjs/pdf.min.mjs",
+    "./vendor/pdfjs/pdf.worker.min.mjs"
+  ]
+}
