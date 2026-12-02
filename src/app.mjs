@@ -4,6 +4,8 @@ import {createLive,liveClock,changeClock,projectLive,addLiveEvent,reviseLive,fin
 import {minutesForMatch} from './domain.mjs';
 import {backupEnvelope,prepareRestore} from './backup.mjs';
 import {pdfPages,parseRffmPages} from './pdf-rffm.mjs';
+import {addProfile,reviseClosed,sealBackup,unsealBackup} from './maintenance.mjs';
+import {normalizeName} from './pdf-rffm.mjs';
 const main=document.querySelector('#main'), status=document.querySelector('#status');
 const collective=await fetch('./data/temporada-2026-2027.json').then(r=>{if(!r.ok)throw Error('No se pudo leer temporada');return r.json()});
 let state={team:collective.team,season:collective.season,profiles:[],matches:[],revision:0}, db, view='inicio', editor=false, pending=null;
@@ -17,10 +19,10 @@ function table(s,headers,rows){const wrap=el('div',undefined,'scroll'),t=el('tab
 function showProfile(p){main.replaceChildren();const s=section(p.name);s.append(btn('Volver a plantilla',()=>{view='plantilla';render()}));const st=summarizePlayers(state).find(x=>x.id===p.id);table(s,['PJ','Tit.','Min. est.','Goles','Asist.','TA','TR'],[[st.played,st.starts,known(st.minutesKnown,st.minutesMissing),known(st.goalsKnown,st.goalsMissing),known(st.assistsKnown,st.assistsMissing),known(st.yellowKnown,st.yellowMissing),known(st.redKnown,st.redMissing)]]);table(s,['Jornada','Dorsal','Titular','Minutos','Goles'],state.matches.flatMap(m=>m.participation.filter(x=>x.playerId===p.id).map(x=>[m.round,x.dorsal,x.starter?'Sí':'No',x.minutes===null?'—':x.minutes,x.goals??'—'])))}
 function render(){main.replaceChildren();
  if(view==='inicio'){const s=section(collective.team);s.append(el('p',collective.season+' · '+collective.competition+' · Grupo '+collective.group));const a=mergeCollective(collective.matches,state.matches),stats=el('div',undefined,'stats');for(const [k,v] of [['Partidos',a.length],['Puntos',a.reduce((n,m)=>n+(m.gf>m.ga?3:m.gf===m.ga?1:0),0)],['Victorias',a.filter(m=>m.gf>m.ga).length],['Goles a favor',a.reduce((n,m)=>n+m.gf,0)]]){const d=el('div');d.append(el('strong',v),el('span',k));stats.append(d)}s.append(stats,el('p','Base oficial inicial y resultados locales posteriores; datos individuales cargados localmente: '+state.matches.length));}
- else if(view==='partidos'){const s=section('Historial');table(s,['J','Fecha','Rival','Resultado'],mergeCollective(collective.matches,state.matches).map(m=>[m.round,m.date,m.opponent,m.gf+'–'+m.ga]));}
+ else if(view==='partidos'){const s=section('Historial');table(s,['J','Fecha','Rival','Resultado','Revisión'],mergeCollective(collective.matches,state.matches).map(m=>[m.round,m.date,m.opponent,m.gf+'–'+m.ga,editor&&state.matches.some(x=>x.round===m.round&&x.liveRecord&&x.source==='Registro personal')?btn('Revisar',()=>renderClosed(m.round)):'—']));}
  else if(view==='directo'){renderLive();}
  else if(view==='plantilla'||view==='estadisticas'){const s=section(view==='plantilla'?'Plantilla':'Estadísticas individuales');const stats=summarizePlayers(state).sort((a,b)=>b.minutesKnown-a.minutesKnown);if(!stats.length)s.append(el('p','Sin datos individuales locales. Importa una base revisada en Más.'));else table(s,['Jugador','PJ','Tit.','Min. est.','G','A','TA','TR'],stats.map(p=>[btn(p.name,()=>showProfile(p)),p.played,p.starts,known(p.minutesKnown,p.minutesMissing),known(p.goalsKnown,p.goalsMissing),known(p.assistsKnown,p.assistsMissing),known(p.yellowKnown,p.yellowMissing),known(p.redKnown,p.redMissing)]));s.append(el('p','— desconocido; ~ parcial. Minutos reglamentarios estimados.','notice'));}
- else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderBackup();renderPdfImport();const x=section('Importar histórico revisado (JSON local)');x.append(el('p','LAB: todavía no interpreta PDF directamente. Ningún archivo sale del dispositivo.'));const file=el('input');file.type='file';file.accept='.json,application/json';file.onchange=async()=>{try{pending=JSON.parse(await file.files[0].text());const plan=planImport(state,pending);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+(plan.conflicts.length+plan.profileConflicts.length);save.disabled=!db||!!(plan.conflicts.length+plan.profileConflicts.length)}catch(e){pending=null;save.disabled=true;summary.textContent=e.message}};const summary=el('p','Selecciona un archivo.');const save=btn('Confirmar importación',async()=>{save.disabled=true;try{if(state.live)throw Error('Finaliza el partido en directo antes de importar');const next=applyImport(state,pending);if(next!==state)await persistNext(next);pending=null;say('Importación confirmada');render()}catch(e){say(e.message)}});save.disabled=true;x.append(file,summary,save);}}
+ else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderProfileAdd();renderBackup();renderPdfImport();const x=section('Importar histórico revisado (JSON local)');x.append(el('p','Alternativa al importador experimental PDF. Ningún archivo sale del dispositivo.'));const file=el('input');file.type='file';file.accept='.json,application/json';file.onchange=async()=>{try{pending=JSON.parse(await file.files[0].text());const plan=planImport(state,pending);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+(plan.conflicts.length+plan.profileConflicts.length);save.disabled=!db||!!(plan.conflicts.length+plan.profileConflicts.length)}catch(e){pending=null;save.disabled=true;summary.textContent=e.message}};const summary=el('p','Selecciona un archivo.');const save=btn('Confirmar importación',async()=>{save.disabled=true;try{if(state.live)throw Error('Finaliza el partido en directo antes de importar');const next=applyImport(state,pending);if(next!==state)await persistNext(next);pending=null;say('Importación confirmada');render()}catch(e){say(e.message)}});save.disabled=true;x.append(file,summary,save);}}
 }
 document.querySelector('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b){view=b.dataset.view;pending=null;render()}});
 
@@ -35,12 +37,12 @@ async function saveLive(live){await persistNext({...state,live,revision:state.re
 function selectOf(items){const s=el('select');for(const [v,label] of items){const o=el('option',label);o.value=v;s.append(o)}return s}
 function fieldInput(type,value,label){const x=el('input');x.type=type;x.value=value;x.setAttribute('aria-label',label);return x}
 const nameOf=id=>state.profiles.find(p=>p.id===id)?.name??'Pendiente';
-function downloadBackup(){const data=backupEnvelope(state,new Date().toISOString());const b=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(b),a=el('a');a.href=url;a.download='mi-futbol-copia-privada.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function downloadBackup(){const data=await sealBackup(backupEnvelope(state,new Date().toISOString()));const b=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(b),a=el('a');a.href=url;a.download='mi-futbol-copia-privada.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function renderBackup(){
- const s=section('Copia privada completa');s.append(el('p','Contiene información nominal y partido en curso. Guarda únicamente en una ubicación privada.'),btn('Exportar copia',downloadBackup));
+ const s=section('Copia privada completa');s.append(el('p','Contiene información nominal y partido en curso. Guarda únicamente en una ubicación privada.'),btn('Exportar copia',async()=>{try{await downloadBackup();say('Copia con SHA-256 preparada')}catch(e){say(e.message)}}));
  const file=fieldInput('file','','Selecciona copia privada');file.accept='.json,application/json';const info=el('p','Selecciona una copia para revisar');let prepared=null;
  const restore=actionButton('Sustituir por copia revisada',async()=>{if(state.live)throw Error('No restaures durante un partido');if(!prepared||!confirm('¿Sustituir el histórico local? Exporta antes una copia actual.'))return;await persistNext(prepareRestore(state,prepared,validateBatch,projectLive,mergeCollective,collective.matches));say('Copia restaurada')});restore.disabled=true;
- file.onchange=async()=>{prepared=null;restore.disabled=true;try{const candidate=JSON.parse(await file.files[0].text());const s=prepareRestore(state,candidate,validateBatch,projectLive,mergeCollective,collective.matches);prepared=candidate;info.textContent=s.matches.length+' jornadas · '+s.profiles.length+' perfiles · '+(s.live?'partido en curso':'sin partido en curso');restore.disabled=!db||!!state.live}catch(e){info.textContent=e.message}};
+ file.onchange=async()=>{prepared=null;restore.disabled=true;try{const raw=JSON.parse(await file.files[0].text());const candidate=await unsealBackup(raw,{allowLegacy:raw.version===1&&confirm('Copia antigua sin SHA-256. ¿Revisarla igualmente?')});const s=prepareRestore(state,candidate,validateBatch,projectLive,mergeCollective,collective.matches);prepared=candidate;info.textContent=s.matches.length+' jornadas · '+s.profiles.length+' perfiles · '+(s.live?'partido en curso':'sin partido en curso');restore.disabled=!db||!!state.live}catch(e){info.textContent=e.message}};
  s.append(file,info,restore)
 }
 function renderLive(){
@@ -140,4 +142,29 @@ if('serviceWorker'in navigator&&window.isSecureContext){
  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'all'}).then(reg=>{
   if(reg.waiting)say('Actualización LAB pendiente; no se fuerza activación.');
  }).catch(()=>say('Modo offline no disponible; conserva una copia privada.'));
+}
+
+function renderProfileAdd(){
+ const s=section('Alta manual de jugador');const n=fieldInput('text','','APELLIDOS, NOMBRE');
+ s.append(n,actionButton('Añadir jugador',async()=>{await persistNext(addProfile(state,{id:crypto.randomUUID(),name:n.value},normalizeName));say('Perfil creado localmente')}));
+}
+function renderClosed(round){
+ main.replaceChildren();
+ const m=state.matches.find(x=>x.round===round);
+ const s=section('Revisión de partido cerrado · J'+round);
+ s.append(btn('Volver a partidos',()=>{view='partidos';render()}));
+ if(!editor||state.live||!m?.liveRecord||m.source!=='Registro personal'){s.append(el('p','Edición no disponible. Las actas originales no se modifican.'));return}
+ s.append(el('p','Marcador actual '+m.gf+'–'+m.ga+' · Revisiones: '+(m.previousRevisions?.length??0)));
+ const reason=fieldInput('text','','Motivo obligatorio de corrección');
+ s.append(reason);
+ const opts=[['','Pendiente'],...m.liveRecord.roster.map(p=>[p.playerId,p.dorsal+' · '+nameOf(p.playerId)])];
+ function correction(e,patch){return async()=>{if(!confirm('Recalcular estadísticas y conservar la revisión anterior'))return;await persistNext(reviseClosed(state,round,e.id,patch(),Date.now(),reason.value,reviseLive,finishLive,minutesForMatch,mergeCollective,collective.matches));say('Corrección guardada');renderClosed(round)}}
+ function control(label,fn){return btn(label,async()=>{if(writing)return;try{await fn()}catch(e){say(e.message)}})}
+ for(const e of m.liveRecord.events.filter(e=>!e.void)){
+  const row=el('section');row.append(el('p',e.minute+' min · '+e.type));
+  const min=fieldInput('number',String(e.minute),'Minuto corregido');
+  row.append(min,control('Corregir minuto',correction(e,()=>({minute:Number(min.value)}))));
+  if(e.type==='goal'){const scorer=selectOf(opts),assist=selectOf([['none','Sin asistencia confirmada'],...opts]);scorer.value=e.scorer??'';assist.value=e.assist??'';row.append(scorer,assist,control('Corregir goleador y asistencia',correction(e,()=>({scorer:scorer.value||null,assist:assist.value||null}))))}
+  row.append(control('Anular acción',correction(e,()=>({void:true}))));s.append(row)
+ }
 }
