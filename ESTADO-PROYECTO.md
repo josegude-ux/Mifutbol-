@@ -40,3 +40,8 @@ Diseño aprobado; implementación y pruebas de la nueva aplicación pendientes. 
 
 ## CP016 — Motor de directo
 - Motor de convocatoria, reloj con ancla temporal, goles pendientes, corrección auditada, cambios agrupados, expulsión y doble amarilla explícitas, cálculo final con motor de minutos existente. 19 comprobaciones sintéticas de lógica ejecutadas (no navegador). UI y almacenamiento integrado pendientes en este bloque. Histórico privado intacto; ninguna modificación de main ni datos nominales en GitHub.
+
+## CP017 — Interfaz de directo y copias
+- Pantalla de preparación con convocatoria y dorsal por partido, directo con marcador, reloj, anotaciones, sustituciones agrupadas, revisión de acciones y cierre a histórico. Persistencia mediante revisión IndexedDB existente; escrituras serializadas desde interfaz. El modo edición local no es autenticación. No se afirma todavía ergonomía homologada.
+- Copia privada JSON del estado completo, validación de estructura e historial antes de restaurar, confirmación y revisión incrementada. 7 comprobaciones de lógica de la copia ejecutadas con dobles de validación. Integración y almacenamiento físico pendientes. No se incorpora fichero privado a GitHub.
+- Pendientes: PDF directo, PWA offline, alta manual de jugadores, revisión tras cierre definitivo y pruebas reales en navegador/iPhone.
