@@ -42,3 +42,6 @@ por sí solos esa ambigüedad en la extracción.
 
 ## CP032 — Sustitución del acceso físico
 Se descarta el preparador Windows CP031. La prueba física se realizará desde Safari en GitHub Pages tras autorización explícita. Ver PUBLICACION-PAGES.md. El sitio será público; únicamente resultados colectivos y datos individuales ficticios durante la prueba. Sin certificados adicionales ni aplicaciones. No importar histórico nominal en ese origen hasta revisar aislamiento y autorización. Las condiciones de prueba física anteriores siguen vigentes.
+
+## CP035 — Evidencia previa a prueba física
+WebKit 26.0 supera el PDF sintético y la recarga con origen apagado (run 46940697493), pero falla emulación offline de Playwright; no es PASS integral. Tras autorización y verificación del sitio, el modo avión del iPhone es obligatorio, con Wi-Fi y datos móviles desactivados, comprobando recarga, PDF local, acciones y recuperación. Usar solo datos individuales ficticios. El histórico nominal se conserva aparte. No instalar certificados ni depender del ordenador.
