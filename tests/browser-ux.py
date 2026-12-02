@@ -29,9 +29,22 @@ try:
     assert page.locator('#nav').evaluate('(n)=>Math.abs(n.getBoundingClientRect().bottom-innerHeight)<2'),label
    page.set_viewport_size({'width':428,'height':926})
   out=ROOT/'ux-screens';out.mkdir(exist_ok=True)
+  # Actual local SVG resources, not remotely hosted and not screenshots of mockups.
+  for asset in ['stadium','jersey','pitch','ball']:
+   assert page.evaluate('async a=>{const r=await fetch("./assets/"+a+".svg");return r.ok&&(await r.text()).includes("<svg")}',asset),asset
+  page.evaluate('async()=>await navigator.serviceWorker.ready')
+  page.wait_for_function('navigator.serviceWorker.controller !== null')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-3d-cp044");return (await c.keys()).length===20 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===4}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
+   if view=='Partidos':
+    page.get_by_role('button',name='Alineación J13',exact=True).click()
+    expect(page.locator('.pitch-player')).to_have_count(11)
+    expect(page.locator('.bench-player')).to_have_count(2)
+    check_layout('Alineación')
+    page.screenshot(path=str(out/(engine+'-alineacion.png')),full_page=True)
+    page.get_by_role('button',name='Volver a partidos').click()
    if view=='Estadísticas':
     page.get_by_role('button',name='Intervalo').click()
     page.get_by_label('Desde jornada').fill('13')
@@ -71,8 +84,19 @@ try:
   page.get_by_role('button',name='Habilitar edición local').click()
   page.get_by_role('button',name='Directo',exact=True).click()
   expect(page.locator('#live-clock')).to_be_visible()
+  page.locator('.lineup-details summary').click()
+  expect(page.locator('.pitch-player')).to_have_count(11)
+  expect(page.locator('.bench-player')).to_have_count(2)
+  page.locator('#nav').get_by_role('button',name='Más',exact=True).click()
+  page.get_by_role('button',name='Cambiar contraste').click()
+  expect(page.locator('body')).to_have_class('sun')
+  check_layout('Más contraste')
+  page.screenshot(path=str(out/(engine+'-mas-contraste.png')),full_page=True)
+  page.get_by_role('button',name='Cambiar contraste').click()
+  check_layout('Más')
+  page.screenshot(path=str(out/(engine+'-mas.png')),full_page=True)
   assert not errors,errors
-  print(engine,'PASS UX: 6 vistas, 320/375/428px, intervalo, colores, ficha, gol/anulación, persistencia',flush=True)
+  print(engine,'PASS UX 3D: vistas, alineaciones, 320/375/428px, contraste, 20 recursos cache, intervalo, colores, ficha, gol/anulación, persistencia',flush=True)
   browser.close()
 finally:
  server.shutdown();server.server_close()
