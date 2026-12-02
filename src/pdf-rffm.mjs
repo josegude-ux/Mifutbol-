@@ -14,6 +14,7 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
  const team=canonTeam(config.team), hits=header.filter(x=>canonTeam(x.text)===team);
  if(!hits.length)fail("equipo no identificado");
  const right=hits[0].x>297;if(hits.some(x=>(x.x>297)!==right))fail("lado de equipo ambiguo");
+ const titleHit=hits.at(-1),opponentHeader=header.filter(x=>Math.abs(x.y-titleHit.y)<15&&(right?x.X<295:x.x>300)&&!/^PRIVACIDAD$/i.test(x.text)).map(x=>x.text).join(" ").trim();
  const phase=(text)=>all.findIndex(p=>p.items.some(x=>normalizeName(x.text)===text));
  const starterAt=phase("TITULARES"),benchAt=phase("SUPLENTES"),subAt=phase("SUSTITUCIONES"),goalAt=phase("GOLES");
  if(starterAt<0||benchAt<=starterAt||subAt<=benchAt||goalAt<subAt)fail("secciones no reconocidas");
@@ -94,7 +95,7 @@ export function parseRffmPages(pages,config,minutesForMatch,makeId){
  if(calculated.status!=="estimated")fail("cambios o expulsiones incompatibles");
  const gf=previous[right?1:0],ga=previous[right?0:1];
  const participation=players.map(p=>({playerId:p.playerId,dorsal:p.dorsal,starter:p.starter,played:p.starter||subs.some(s=>s.in===p.dorsal),minutes:warnings.some(w=>w.dorsal===p.dorsal&&w.affectsMinutes)?null:calculated.minutes[p.playerId],goals:unmatched?null:goals.get(p.playerId)??0,assists:null,yellow:p.cards.filter(c=>c.type==="yellow").length,redRecorded:warnings.some(w=>w.dorsal===p.dorsal)?null:p.cards.filter(c=>c.type==="red").length,cards:p.cards}));
- return {schemaVersion:1,team:config.team,season:config.season,profiles,matches:[{round:Number(round[1]),date:date[3]+"-"+date[2]+"-"+date[1],venue:right?"away":"home",opponent:config.opponent??null,gf,ga,duration,source:"RFFM PDF pendiente de revisión",participation,substitutions:subs,warnings,minutesStatus:warnings.length?"review":"estimated",candidateTotalMinutes:calculated.total,expectedMinutesWithExplicitReds:calculated.expected}]}
+ return {schemaVersion:1,team:config.team,season:config.season,profiles,matches:[{round:Number(round[1]),date:date[3]+"-"+date[2]+"-"+date[1],venue:right?"away":"home",opponent:config.opponent??(opponentHeader||null),gf,ga,duration,source:"RFFM PDF pendiente de revisión",participation,substitutions:subs,warnings,minutesStatus:warnings.length?"review":"estimated",candidateTotalMinutes:calculated.total,expectedMinutesWithExplicitReds:calculated.expected}]}
 }
 
 export function scanPagePixels(data,width,height){

@@ -1,8 +1,9 @@
 import {openDB,readState,writeState,persistence} from './storage.mjs';
-import {planImport,applyImport,summarizePlayers,mergeCollective,validateBatch} from './history.mjs';
+import {planImport,applyImport,summarizePlayers,mergeCollective,validateBatch,normalizedMatch} from './history.mjs';
 import {createLive,liveClock,changeClock,projectLive,addLiveEvent,reviseLive,finishLive} from './live.mjs';
 import {minutesForMatch} from './domain.mjs';
 import {backupEnvelope,prepareRestore} from './backup.mjs';
+import {pdfPages,parseRffmPages} from './pdf-rffm.mjs';
 const main=document.querySelector('#main'), status=document.querySelector('#status');
 const collective=await fetch('./data/temporada-2026-2027.json').then(r=>{if(!r.ok)throw Error('No se pudo leer temporada');return r.json()});
 let state={team:collective.team,season:collective.season,profiles:[],matches:[],revision:0}, db, view='inicio', editor=false, pending=null;
@@ -19,7 +20,7 @@ function render(){main.replaceChildren();
  else if(view==='partidos'){const s=section('Historial');table(s,['J','Fecha','Rival','Resultado'],mergeCollective(collective.matches,state.matches).map(m=>[m.round,m.date,m.opponent,m.gf+'–'+m.ga]));}
  else if(view==='directo'){renderLive();}
  else if(view==='plantilla'||view==='estadisticas'){const s=section(view==='plantilla'?'Plantilla':'Estadísticas individuales');const stats=summarizePlayers(state).sort((a,b)=>b.minutesKnown-a.minutesKnown);if(!stats.length)s.append(el('p','Sin datos individuales locales. Importa una base revisada en Más.'));else table(s,['Jugador','PJ','Tit.','Min. est.','G','A','TA','TR'],stats.map(p=>[btn(p.name,()=>showProfile(p)),p.played,p.starts,known(p.minutesKnown,p.minutesMissing),known(p.goalsKnown,p.goalsMissing),known(p.assistsKnown,p.assistsMissing),known(p.yellowKnown,p.yellowMissing),known(p.redKnown,p.redMissing)]));s.append(el('p','— desconocido; ~ parcial. Minutos reglamentarios estimados.','notice'));}
- else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderBackup();const x=section('Importar histórico revisado (JSON local)');x.append(el('p','LAB: todavía no interpreta PDF directamente. Ningún archivo sale del dispositivo.'));const file=el('input');file.type='file';file.accept='.json,application/json';file.onchange=async()=>{try{pending=JSON.parse(await file.files[0].text());const plan=planImport(state,pending);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+(plan.conflicts.length+plan.profileConflicts.length);save.disabled=!db||!!(plan.conflicts.length+plan.profileConflicts.length)}catch(e){pending=null;save.disabled=true;summary.textContent=e.message}};const summary=el('p','Selecciona un archivo.');const save=btn('Confirmar importación',async()=>{save.disabled=true;try{if(state.live)throw Error('Finaliza el partido en directo antes de importar');const next=applyImport(state,pending);if(next!==state)await persistNext(next);pending=null;say('Importación confirmada');render()}catch(e){say(e.message)}});save.disabled=true;x.append(file,summary,save);}}
+ else {const s=section('Configuración LAB');s.append(el('p','Modo consulta por defecto. El modo edición es un control de interfaz local, no una autenticación.'),btn(editor?'Volver a consulta':'Habilitar edición local',()=>{editor=!editor;pending=null;render()}),btn('Cambiar contraste',()=>document.body.classList.toggle('sun')),btn('Comprobar persistencia',async()=>{const p=await persistence();say(p.persisted?'Persistencia concedida':'Persistencia no concedida o no disponible. Conserva copias externas.')}));if(editor){renderBackup();renderPdfImport();const x=section('Importar histórico revisado (JSON local)');x.append(el('p','LAB: todavía no interpreta PDF directamente. Ningún archivo sale del dispositivo.'));const file=el('input');file.type='file';file.accept='.json,application/json';file.onchange=async()=>{try{pending=JSON.parse(await file.files[0].text());const plan=planImport(state,pending);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+(plan.conflicts.length+plan.profileConflicts.length);save.disabled=!db||!!(plan.conflicts.length+plan.profileConflicts.length)}catch(e){pending=null;save.disabled=true;summary.textContent=e.message}};const summary=el('p','Selecciona un archivo.');const save=btn('Confirmar importación',async()=>{save.disabled=true;try{if(state.live)throw Error('Finaliza el partido en directo antes de importar');const next=applyImport(state,pending);if(next!==state)await persistNext(next);pending=null;say('Importación confirmada');render()}catch(e){say(e.message)}});save.disabled=true;x.append(file,summary,save);}}
 }
 document.querySelector('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b){view=b.dataset.view;pending=null;render()}});
 
@@ -83,3 +84,60 @@ function renderLive(){
 setInterval(()=>{const c=document.querySelector('#live-clock');if(c&&state.live){try{const t=liveClock(state.live.clock,Date.now());c.textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}catch{c.textContent='Reloj pendiente de corregir'}}},500);
 
 render();
+
+function renderPdfImport(){
+ const s=section('Importar actas RFFM · experimental');
+ s.append(el('p','Lectura local por lotes. La detección de tarjetas y alineaciones aún no está homologada. Revisa todos los datos antes de guardar. Ningún PDF sale del dispositivo.','notice'));
+ const file=fieldInput('file','','Selecciona actas PDF');file.accept='.pdf,application/pdf';file.multiple=true;
+ const log=el('div'),preview=el('div');let batch=null,processing=false;
+ const approval=el('input');approval.type='checkbox';approval.setAttribute('aria-label','He revisado los datos de las actas y las incidencias');
+ const confirmText=el('label',' He revisado los datos y las incidencias.');confirmText.prepend(approval);
+ const save=actionButton('Confirmar nuevas jornadas revisadas',async()=>{
+  if(!batch||!approval.checked||processing||state.live||batch.matches.some(m=>!m.opponent?.trim()))throw Error('Revisión pendiente, rival sin identificar o partido en curso');
+  const next=applyImport(state,batch);mergeCollective(collective.matches,next.matches);
+  if(next!==state)await persistNext(next);say('Actas confirmadas')
+ });save.disabled=true;
+ approval.onchange=()=>{save.disabled=!batch||!approval.checked||processing||!db||!!state.live};
+ const read=btn('Leer PDFs seleccionados',async()=>{
+  if(processing||writing)return;processing=true;read.disabled=true;save.disabled=true;batch=null;approval.checked=false;log.replaceChildren();preview.replaceChildren();
+  const profiles=new Map(state.profiles.map(p=>[p.id,p])),matches=new Map(),blocked=new Set();
+  try{
+   if(!file.files.length||file.files.length>20)throw Error('Selecciona de 1 a 20 PDFs');
+   for(const f of file.files){
+    try{
+     const candidate=parseRffmPages(await pdfPages(f),{team:state.team,season:state.season,profiles:[...profiles.values()],duration:90},minutesForMatch,()=>crypto.randomUUID());
+     const m=candidate.matches[0],existing=matches.get(m.round);
+     if(blocked.has(m.round)){log.append(el('p','J'+m.round+' omitida: conflicto previo'));continue}
+     const old=state.matches.find(x=>x.round===m.round);
+     const official=collective.matches.find(x=>x.round===m.round);
+     if(old||official&&(official.gf!==m.gf||official.ga!==m.ga)){
+      blocked.add(m.round);matches.delete(m.round);log.append(el('p','J'+m.round+' ya existe o presenta conflicto. No se sustituye.'));continue
+     }
+     if(existing){if(normalizedMatch(existing)===normalizedMatch(m)){log.append(el('p','J'+m.round+' copia duplicada omitida'));continue}
+      matches.delete(m.round);blocked.add(m.round);log.append(el('p','J'+m.round+' dos versiones diferentes: ambas omitidas'));continue}
+     candidate.profiles.forEach(p=>profiles.set(p.id,p));matches.set(m.round,m);
+     if(!m.opponent&&official)m.opponent=official.opponent;
+     log.append(el('p','J'+m.round+' · '+m.gf+'–'+m.ga+' · '+m.participation.length+' convocados · '+m.warnings.length+' incidencias'));
+    }catch(e){log.append(el('p','Documento omitido: '+e.message,'notice'))}
+   }
+   for(const m of matches.values()){
+    const item=el('section');item.append(el('h3','J'+m.round+' · '+m.date+' · '+m.gf+'–'+m.ga));const opp=fieldInput('text',m.opponent??'','Rival');opp.onchange=()=>{m.opponent=opp.value.trim();approval.checked=false;save.disabled=true};item.append(opp);
+    table(item,['Dorsal','Jugador','Tit.','Min.','G','TA','TR'],m.participation.map(p=>[p.dorsal,profiles.get(p.playerId).name,p.starter?'Sí':'No',p.minutes??'—',p.goals??'—',p.yellow??'—',p.redRecorded??'—']));
+    for(const w of m.warnings)item.append(el('p','Revisar: '+JSON.stringify(w),'notice'));preview.append(item);
+   }
+   if(matches.size){
+    const used=new Set([...matches.values()].flatMap(m=>m.participation.map(p=>p.playerId)));
+    batch={schemaVersion:1,team:state.team,season:state.season,profiles:[...profiles.values()].filter(p=>used.has(p.id)),matches:[...matches.values()].sort((a,b)=>a.round-b.round)};
+    validateBatch(batch);planImport(state,batch);
+    log.append(el('p','Listas para revisión: '+matches.size+'. No se sobrescriben jornadas anteriores.'));
+   }else log.append(el('p','No hay jornadas nuevas válidas.'));
+  }catch(e){batch=null;log.append(el('p',e.message,'notice'))}finally{processing=false;read.disabled=false;save.disabled=true}
+ });
+ s.append(file,read,log,preview,confirmText,save)
+}
+
+if('serviceWorker'in navigator&&window.isSecureContext){
+ navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'all'}).then(reg=>{
+  if(reg.waiting)say('Actualización LAB pendiente; no se fuerza activación.');
+ }).catch(()=>say('Modo offline no disponible; conserva una copia privada.'));
+}

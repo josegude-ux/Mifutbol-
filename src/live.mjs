@@ -70,6 +70,7 @@ export function reviseLive(live,id,patch,now){
 export function finishLive(live,minutesForMatch){
  if(live.clock.phase!=="finished")throw Error("Finaliza el reloj primero");
  const p=projectLive(live),duration=live.partMinutes*2;
+ if(live.clock.accumulated<duration*60)throw Error("Duración nominal no alcanzada. Revisa el reloj; no se puede asumir un partido completo.");
  const result=minutesForMatch({duration,players:live.roster.map(r=>r.playerId),starters:live.roster.filter(r=>r.starter).map(r=>r.playerId),lineupComplete:true,participationComplete:true,events:p.events});
  if(result.status!=="estimated")throw Error("Participación incoherente");
  const ownGoals=live.events.filter(e=>!e.void&&e.type==="goal");
