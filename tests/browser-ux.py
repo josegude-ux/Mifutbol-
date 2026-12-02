@@ -69,7 +69,7 @@ try:
    assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-colors-cp063");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-dorsales-cp064");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
@@ -98,6 +98,9 @@ try:
     expect(page.locator('section').filter(has=page.get_by_role('heading',name='Participación comparada',exact=True)).locator('progress.low')).to_be_visible()
     page.get_by_role('button',name='Volver a plantilla',exact=True).click()
     print(engine,'PASS CP063: partial known lower bound colored in roster and profile, uncertainty retained',flush=True)
+    page.get_by_role('button',name='Dorsal',exact=True).click()
+    assert page.locator('.player-row .kit-number').all_text_contents()==[str(i) for i in range(1,14)]
+    page.get_by_role('button',name='Minutos',exact=True).click()
    if view=='Estadísticas':
     page.get_by_role('button',name='Intervalo').click()
     page.get_by_label('Desde jornada').fill('13')
@@ -121,7 +124,9 @@ try:
   page.get_by_role('button',name='Directo',exact=True).click()
   page.get_by_label('Rival',exact=True).fill('Rival prueba directo')
   for i in range(1,14):
-   page.get_by_label('Dorsal de Jugador ficticio '+str(i),exact=True).fill(str(i))
+   shirt=page.get_by_label('Dorsal de Jugador ficticio '+str(i),exact=True)
+   expect(shirt).to_have_value(str(i))
+   assert shirt.get_attribute('readonly') is not None
   for i,s in enumerate(page.locator('select').all()[1:],1): s.select_option('starter' if i<=11 else 'bench')
   page.get_by_role('button',name='Preparar encuentro').click()
   page.get_by_role('button',name='Iniciar',exact=True).click()
