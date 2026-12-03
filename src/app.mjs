@@ -1,5 +1,5 @@
 import {openDB,readState,writeState,persistence} from './storage.mjs';
-import {planImport,applyImport,summarizePlayers,mergeCollective,validateBatch,normalizedMatch} from './history.mjs';
+import {planImport,applyImport,summarizePlayers,mergeCollective,validateBatch,normalizedMatch,reconcilePersonal} from './history.mjs';
 import {createLive,liveClock,changeClock,projectLive,addLiveEvent,reviseLive,finishLive} from './live.mjs';
 import {minutesForMatch} from './domain.mjs';
 import {backupEnvelope,prepareRestore} from './backup.mjs';
@@ -181,7 +181,7 @@ function renderHistoryImport(){
    if(current!==ticket||!x.isConnected||!editor)return;
    const plan=planImport(state,candidate);mergeCollective(collective.matches,[...state.matches,...plan.newMatches]);
    const conflicts=plan.conflicts.length+plan.profileConflicts.length;
-   summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+conflicts;const shirts=dorsalIssues(state,{profiles:candidate.profiles,matches:plan.newMatches});if(shirts.length)summary.textContent+=' · Dorsales a revisar: '+shirts.map(p=>displayName(p.name)+' ('+p.observed.join('/')+')').join('; ')+'. Se conservan las actas originales.';
+   summary.textContent='Nuevas: '+plan.newMatches.length+' · Duplicadas: '+plan.duplicates.length+' · Conflictos: '+conflicts+' · Conciliaciones: '+plan.reconciliations.length;for(const m of plan.reconciliations)summary.textContent+=' · J'+m.round+': '+m.reconciliation.differences.map(d=>'dorsal '+d.dorsal+' '+d.field+': '+(d.before??'—')+' → '+(d.official??'—')).join('; ');const shirts=dorsalIssues(state,{profiles:candidate.profiles,matches:plan.newMatches});if(shirts.length)summary.textContent+=' · Dorsales a revisar: '+shirts.map(p=>displayName(p.name)+' ('+p.observed.join('/')+')').join('; ')+'. Se conservan las actas originales.';
    if(!conflicts&&db&&!state.live){staged=candidate;pending=candidate;revision=state.revision;save.disabled=false}
    else if(state.live)summary.textContent+=' · Finaliza el partido antes de importar.';
   }catch(e){if(current===ticket&&x.isConnected){summary.textContent='Archivo o texto no válido: '+e.message;save.disabled=true;pending=null}}
@@ -293,11 +293,11 @@ function renderPdfImport(){
  const s=section('Importar actas RFFM · experimental');
  s.append(el('p','Lectura local por lotes. La detección de tarjetas y alineaciones aún no está homologada. Revisa todos los datos antes de guardar. Ningún PDF sale del dispositivo.','notice'));
  const file=fieldInput('file','','Selecciona actas PDF');file.accept='.pdf,application/pdf';file.multiple=true;
- const log=el('div'),preview=el('div');let batch=null,processing=false;
+ const log=el('div'),preview=el('div');let batch=null,processing=false,batchRevision=null;
  const approval=el('input');approval.type='checkbox';approval.setAttribute('aria-label','He revisado los datos de las actas y las incidencias');
  const confirmText=el('label',' He revisado los datos y las incidencias.');confirmText.prepend(approval);
  const save=actionButton('Confirmar nuevas jornadas revisadas',async()=>{
-  if(!batch||!approval.checked||processing||state.live||batch.matches.some(m=>!m.opponent?.trim()))throw Error('Revisión pendiente, rival sin identificar o partido en curso');
+  if(!batch||batchRevision!==state.revision||!approval.checked||processing||state.live||batch.matches.some(m=>!m.opponent?.trim()))throw Error('Revisión pendiente, rival sin identificar o partido en curso');
   const next=applyImport(state,batch);mergeCollective(collective.matches,next.matches);
   if(next!==state)await persistNext(next);say('Actas confirmadas')
  });save.disabled=true;
@@ -316,8 +316,8 @@ function renderPdfImport(){
      const old=state.matches.find(x=>x.round===m.round);
      const official=collective.matches.find(x=>x.round===m.round);
      if(!m.opponent&&official)m.opponent=official.opponent;
-     if(old&&normalizedMatch(old)===normalizedMatch(m)){log.append(el('p','J'+m.round+' copia ya incorporada; omitida'));continue}
-     if(old||official&&(official.gf!==m.gf||official.ga!==m.ga)){
+     if(old&&normalizedMatch(old.reconciliation?.official??old)===normalizedMatch(m)){log.append(el('p','J'+m.round+' copia ya incorporada; omitida'));continue}
+     if((old&&!reconcilePersonal(old,m))||official&&(official.gf!==m.gf||official.ga!==m.ga)){
       blocked.add(m.round);matches.delete(m.round);log.append(el('p','J'+m.round+' ya existe o presenta conflicto. No se sustituye.'));continue
      }
      if(existing){if(normalizedMatch(existing)===normalizedMatch(m)){log.append(el('p','J'+m.round+' copia duplicada omitida'));continue}
@@ -330,14 +330,14 @@ function renderPdfImport(){
    for(const m of matches.values()){
     const item=el('section');item.append(el('h3','J'+m.round+' · '+m.date+' · '+m.gf+'–'+m.ga));const opp=fieldInput('text',m.opponent??'','Rival');opp.onchange=()=>{m.opponent=opp.value.trim();approval.checked=false;save.disabled=true};item.append(opp);
     table(item,['Dorsal','Jugador','Tit.','Min.','G','TA','TR'],m.participation.map(p=>[p.dorsal,displayName(profiles.get(p.playerId).name),p.starter?'Sí':'No',p.minutes??'—',p.goals??'—',p.yellow??'—',p.redRecorded??'—']));
-    for(const w of m.warnings)item.append(el('p','Revisar: '+JSON.stringify(w),'notice'));preview.append(item);
+    const resolved=reconcilePersonal(state.matches.find(x=>x.round===m.round)??{},m);if(resolved){item.append(el('h4','Conciliación con registro personal'));for(const d of resolved.reconciliation.differences)item.append(el('p','Dorsal '+d.dorsal+' · '+d.field+': '+(d.before??'—')+' → '+(d.official??'—'),'notice'));item.append(el('p','Se conserva el registro personal completo y sus asistencias.'))}for(const w of m.warnings)item.append(el('p','Revisar: '+JSON.stringify(w),'notice'));preview.append(item);
    }
    if(state.revision!==snapshotRevision||!editor)throw Error('El estado ha cambiado durante la lectura; vuelve a seleccionar los PDFs');
    if(matches.size){
     const used=new Set([...matches.values()].flatMap(m=>m.participation.map(p=>p.playerId)));
     batch={schemaVersion:1,team:state.team,season:state.season,profiles:[...profiles.values()].filter(p=>used.has(p.id)),matches:[...matches.values()].sort((a,b)=>a.round-b.round)};
-    validateBatch(batch);planImport(state,batch);for(const issue of dorsalIssues(state,batch))log.append(el('p','Dorsal pendiente de revisión: '+displayName(issue.name)+' · '+issue.observed.join('/')+'; se conserva el acta.','notice'));
-    log.append(el('p','Listas para revisión: '+matches.size+'. No se sobrescriben jornadas anteriores.'));
+    validateBatch(batch);const plan=planImport(state,batch);if(plan.conflicts.length||plan.profileConflicts.length)throw Error('Conflictos pendientes');batchRevision=state.revision;for(const issue of dorsalIssues(state,batch))log.append(el('p','Dorsal pendiente de revisión: '+displayName(issue.name)+' · '+issue.observed.join('/')+'; se conserva el acta.','notice'));
+    log.append(el('p','Listas para revisión: '+matches.size+'. Las conciliaciones conservan ambos registros.'));
    }else log.append(el('p','No hay jornadas nuevas válidas.'));
   }catch(e){batch=null;log.append(el('p',e.message,'notice'))}finally{processing=false;read.disabled=false;file.disabled=false;save.disabled=true}
  });
