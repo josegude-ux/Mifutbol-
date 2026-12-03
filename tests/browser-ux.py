@@ -80,7 +80,13 @@ try:
    if view=='Partidos':
     page.get_by_role('button',name='Alineación J13',exact=True).click()
     expect(page.locator('.pitch-player')).to_have_count(11)
-    expect(page.locator('.bench-player')).to_have_count(2)
+    expect(page.locator('.bench-player')).to_have_count(3)
+  expect(page.locator('.bench-player .kit-number')).to_have_text(['12','13','14'])
+  expect(page.locator('.bench-player').last).to_contain_text('Dorsal 14')
+  persisted=page.evaluate("""async()=>{const m=await import('./src/storage.mjs');const db=await m.openDB();try{return await m.readState(db)}finally{db.close()}}""")
+  assert len(persisted['live']['roster'])==14
+  assert [p for p in persisted['live']['roster'] if p.get('unidentified')]==[{'playerId':'pending-dorsal:'+str(persisted['live']['round'])+':14','dorsal':14,'starter':False,'unidentified':True}]
+  assert len(persisted['profiles'])==13
     check_layout('Alineación')
     page.screenshot(path=str(out/(engine+'-alineacion.png')),full_page=True)
     page.get_by_role('button',name='Volver a partidos').click()
