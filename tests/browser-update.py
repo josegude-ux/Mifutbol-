@@ -138,12 +138,12 @@ with sync_playwright() as pw:
  expect(page.locator('#recovery-status')).to_contain_text('Cierra las demás ventanas')
  other.close()
  page.locator('#recovery-apply').click()
- expect(page.locator('#app-version')).to_have_text('CP068',timeout=40000)
+ expect(page.locator('#app-version')).to_have_text('CP070',timeout=40000)
  assert snapshot(page)==closed
  assert page.evaluate("""async()=> (await navigator.serviceWorker.getRegistration()).updateViaCache==='none'""")
  assert outside.evaluate("""async()=>await (await (await caches.open('other-project-sentinel')).match('/outside.html')).text()""")=='keep'
- print(engine,'PASS CP046 -> CP068: active match blocked, second window blocked, explicit activation, exact stored state and unrelated cache preserved',flush=True)
- # Synthetic successor of CP068 tests the in-app detection and button, not a published release.
+ print(engine,'PASS CP046 -> CP070: active match blocked, second window blocked, explicit activation, exact stored state and unrelated cache preserved',flush=True)
+ # Synthetic successor of CP070 tests the in-app detection and button, not a published release.
  with tempfile.TemporaryDirectory() as tmp:
   nxt=pathlib.Path(tmp)
   for rel in ['index.html','manifest.webmanifest','sw.js','actualizar.html','src','assets','icons','data','vendor']:
@@ -151,7 +151,7 @@ with sync_playwright() as pw:
    if src.is_dir():shutil.copytree(src,nxt/rel)
    else:shutil.copy2(src,nxt/rel)
   for rel in ['index.html','sw.js']:
-   p=nxt/rel;p.write_text(p.read_text().replace('CP068','CP068-TEST').replace('directory-cp068','directory-cp068-test'))
+   p=nxt/rel;p.write_text(p.read_text().replace('CP070','CP070-TEST').replace('shirts-cp070','shirts-cp070-test'))
   active['root']=nxt
   page.locator('#update-check').click()
   expect(page.locator('#update-apply')).to_be_visible(timeout=40000)
@@ -163,9 +163,9 @@ with sync_playwright() as pw:
   page.locator('#update-apply').click()
   recovery_ready(page)
   page.locator('#recovery-apply').click()
-  expect(page.locator('#app-version')).to_have_text('CP068-TEST',timeout=40000)
+  expect(page.locator('#app-version')).to_have_text('CP070-TEST',timeout=40000)
   assert snapshot(page)==closed
-  print(engine,'PASS CP068 -> synthetic successor: detection, editing blocked, user button, exact stored state',flush=True)
+  print(engine,'PASS CP070 -> synthetic successor: detection, editing blocked, user button, exact stored state',flush=True)
   page.close()
  browser.close()
 server.shutdown();server.server_close()
