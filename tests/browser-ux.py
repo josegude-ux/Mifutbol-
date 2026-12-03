@@ -69,7 +69,7 @@ try:
    assert info['ok'] and 'image/webp' in info['mime'] and [info['width'],info['height']]==size and 0<info['size']<10000,info
   page.evaluate('async()=>await navigator.serviceWorker.ready')
   page.wait_for_function('navigator.serviceWorker.controller !== null')
-  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-directory-cp068");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
+  assert page.evaluate('async()=>{const c=await caches.open("mi-futbol-shell-lab-shirts-cp070");return (await c.keys()).length===22 && (await c.keys()).filter(x=>x.url.includes("/assets/")).length===6 && (await c.keys()).filter(x=>x.url.endsWith(".webp")).length===2}')
   for view in ['Inicio','Partidos','Plantilla','Estadísticas']:
    page.get_by_role('button',name=view,exact=True).click()
    check_layout(view)
@@ -139,10 +139,11 @@ try:
   page.get_by_role('button',name='Directo',exact=True).click()
   page.get_by_label('Rival',exact=True).fill('Rival prueba directo')
   for i in range(1,14):
-   shirt=page.get_by_label('Dorsal de Jugador ficticio '+str(i),exact=True)
-   expect(shirt).to_have_value(str(i))
-   assert shirt.get_attribute('readonly') is not None
-  for i,s in enumerate(page.locator('select').all()[1:],1): s.select_option('starter' if i<=11 else 'bench')
+   expect(page.get_by_label('Jugador dorsal '+str(i),exact=True)).to_have_value('demo-'+str(i))
+  for i in range(1,12): page.get_by_label('Seleccionar dorsal '+str(i),exact=True).click()
+  page.get_by_label('Seleccionar como').select_option('bench')
+  for i in [12,13,14]: page.get_by_label('Seleccionar dorsal '+str(i),exact=True).click()
+  expect(page.get_by_label('Jugador dorsal 14',exact=True)).to_have_value('')
   page.get_by_role('button',name='Preparar encuentro').click()
   page.get_by_role('button',name='Iniciar',exact=True).click()
   expect(page.locator('#live-clock')).to_be_visible()
@@ -216,8 +217,8 @@ try:
   restored=q.evaluate(snapshot_js)
   assert restored['dorsalReview']==confirmed['dorsalReview'] and restored['matches']==original['matches'] and restored['profiles']==original['profiles']
   q.locator('#nav').get_by_role('button',name='Directo',exact=True).click()
-  expect(q.get_by_label('Dorsal de FICTICIO, ALFA',exact=True)).to_have_value('9')
-  assert q.get_by_label('Dorsal de FICTICIO, ALFA',exact=True).get_attribute('readonly') is not None
+  expect(q.get_by_label('Jugador dorsal 9',exact=True)).to_be_disabled()
+  expect(q.get_by_label('Jugador dorsal 9',exact=True).locator('option:checked')).to_contain_text('Alfa',ignore_case=True)
   q.locator('#nav').get_by_role('button',name='Plantilla',exact=True).click()
   q.get_by_role('button',name='Revisar dorsales',exact=True).click()
   q.screenshot(path=str(out/(engine+'-revision-dorsales.png')),full_page=True)
